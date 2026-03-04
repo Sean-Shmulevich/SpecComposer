@@ -2,7 +2,7 @@
   "version": 1,
   "prd_path": "/home/jackson/openclaw/SpecComposer/PRD.md",
   "created_at": "2026-03-04T17:44:24.438490380Z",
-  "updated_at": "2026-03-04T17:49:03.128238840Z",
+  "updated_at": "2026-03-04T17:58:20.455970236Z",
   "tasks": [
     {
       "id": "T1",
@@ -18,10 +18,11 @@
       "title": "Define document block and action models",
       "description": "Create core data structures for documents, blocks, AI actions, and suggestion outputs. Include fields needed for scope, ordering, collapse state, and non-destructive suggestions.",
       "priority": 2,
-      "status": "pending",
+      "status": "complete",
       "depends_on": [
         "T1"
-      ]
+      ],
+      "completed_at": "2026-03-04T17:58:20.455969824Z"
     },
     {
       "id": "T3",

@@ -1,0 +1,131 @@
+import { describe, expect, it } from "vitest";
+
+import {
+  completeSuggestion,
+  createBlock,
+  createDocument,
+  createSuggestion,
+  dismissSuggestion,
+  failSuggestion,
+  reindexBlocks,
+  setBlockCollapsed,
+} from "./documentModels";
+
+describe("documentModels", () => {
+  it("creates blocks with defaults", () => {
+    const block = createBlock({ order: 0 });
+
+    expect(block.title).toBe("Untitled Block");
+    expect(block.markdown).toBe("");
+    expect(block.isCollapsed).toBe(false);
+    expect(block.order).toBe(0);
+    expect(block.id.startsWith("block_")).toBe(true);
+  });
+
+  it("rejects invalid block order", () => {
+    expect(() => createBlock({ order: -1 })).toThrow(/non-negative integer/);
+    expect(() => createBlock({ order: 1.5 })).toThrow(/non-negative integer/);
+  });
+
+  it("reindexes blocks based on current order", () => {
+    const blocks = [
+      createBlock({ id: "b2", order: 2, title: "Second" }),
+      createBlock({ id: "b0", order: 0, title: "First" }),
+      createBlock({ id: "b1", order: 1, title: "Middle" }),
+    ];
+
+    const reindexed = reindexBlocks(blocks);
+
+    expect(reindexed.map((block) => block.id)).toEqual(["b0", "b1", "b2"]);
+    expect(reindexed.map((block) => block.order)).toEqual([0, 1, 2]);
+  });
+
+  it("creates document with default title and reindexed blocks", () => {
+    const doc = createDocument({ blocks: [createBlock({ id: "b", order: 3 })] });
+
+    expect(doc.title).toBe("Untitled Spec");
+    expect(doc.blocks[0]?.order).toBe(0);
+    expect(doc.id.startsWith("doc_")).toBe(true);
+    expect(doc.suggestions).toEqual([]);
+  });
+
+  it("captures source block snapshot for non-destructive suggestion output", () => {
+    const block = createBlock({ id: "block_1", title: "Scope", markdown: "Original", order: 0 });
+
+    const suggestion = createSuggestion({
+      sourceBlock: block,
+      actionId: "gap-hunter",
+      scope: "block",
+    });
+
+    block.markdown = "Mutated content";
+
+    expect(suggestion.status).toBe("loading");
+    expect(suggestion.sourceBlockSnapshot.markdown).toBe("Original");
+  });
+
+  it("supports suggestion lifecycle transitions", () => {
+    const block = createBlock({ order: 0 });
+
+    const loading = createSuggestion({
+      sourceBlock: block,
+      actionId: "consistency-check",
+      scope: "document",
+    });
+
+    const ready = completeSuggestion(loading, "Refined output");
+
+    expect(ready.status).toBe("ready");
+    expect(ready.outputMarkdown).toBe("Refined output");
+
+    const dismissed = dismissSuggestion(ready);
+
+    expect(dismissed.status).toBe("dismissed");
+    expect(dismissed.dismissedAt).toBeTruthy();
+  });
+
+  it("captures errors and blocks invalid transitions", () => {
+    const block = createBlock({ order: 0 });
+
+    const loading = createSuggestion({
+      sourceBlock: block,
+      actionId: "ambiguity-destroyer",
+      scope: "block",
+    });
+
+    const errored = failSuggestion(loading, "Rate limit");
+
+    expect(errored.status).toBe("error");
+    expect(errored.errorMessage).toBe("Rate limit");
+    expect(() => completeSuggestion(errored, "Should fail")).toThrow(/Cannot transition suggestion/);
+
+    const dismissed = dismissSuggestion(errored);
+    expect(() => dismissSuggestion(dismissed)).toThrow(/Cannot transition suggestion/);
+  });
+
+  it("sets block collapsed state", () => {
+    const block = createBlock({ order: 0, isCollapsed: false });
+    const collapsedBlock = setBlockCollapsed(block, true);
+
+    expect(collapsedBlock.isCollapsed).toBe(true);
+    expect(collapsedBlock.id).toBe(block.id);
+    expect(collapsedBlock.title).toBe(block.title);
+    expect(collapsedBlock.markdown).toBe(block.markdown);
+    expect(collapsedBlock.order).toBe(block.order);
+
+    const uncollapsedBlock = setBlockCollapsed(collapsedBlock, false);
+    expect(uncollapsedBlock.isCollapsed).toBe(false);
+  });
+
+  it("rejects invalid suggestion scope", () => {
+    const block = createBlock({ order: 0 });
+
+    expect(() =>
+      createSuggestion({
+        sourceBlock: block,
+        actionId: "gap-hunter",
+        scope: "invalid" as "block",
+      }),
+    ).toThrow(/Invalid action scope/);
+  });
+});

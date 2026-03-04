@@ -1,0 +1,1178 @@
+=== EXIT CODE: Some(0) ===
+
+=== STDOUT ===
+Implemented T2 by adding core document, block, action, and suggestion models with lifecycle helpers and validation.
+
+**What I Added**
+- New domain models and factories in [documentModels.ts](/home/jackson/openclaw/SpecComposer/src/features/editor/model/documentModels.ts):
+1. `DocumentModel`, `BlockModel`, `ActionModel`, `SuggestionOutputModel`
+2. Scope/type/status enums:
+`ACTION_SCOPES`, `ACTION_TYPES`, `SUGGESTION_STATUSES`
+3. Constructors/helpers:
+`createDocument`, `createBlock`, `reindexBlocks`, `setBlockCollapsed`, `createSuggestion`, `completeSuggestion`, `failSuggestion`, `dismissSuggestion`
+4. Runtime guards for invalid scope/order and invalid suggestion status transitions
+5. Non-destructive suggestion support via `sourceBlockSnapshot` captured at suggestion creation
+
+- Barrel export in [index.ts](/home/jackson/openclaw/SpecComposer/src/features/editor/model/index.ts)
+
+- Unit tests in [documentModels.test.ts](/home/jackson/openclaw/SpecComposer/src/features/editor/model/documentModels.test.ts) covering:
+1. Block defaults and order validation
+2. Reindex behavior
+3. Document defaults
+4. Snapshot immutability for non-destructive suggestions
+5. Suggestion lifecycle transitions and invalid transitions
+6. Invalid scope rejection
+
+**Validation Status**
+- Could not run `npm test` / `npm run build` because dependencies are not installed (`vitest`/`tsc` missing).
+- Multiple `npm install` attempts hung in this environment, so automated verification remains blocked.
+
+**Remaining**
+- Run:
+1. `npm install`
+2. `npm test`
+3. `npm run build`
+- Fix any failures if they appear.
+
+
+=== STDERR ===
+Reading prompt from stdin...
+OpenAI Codex v0.98.0 (research preview)
+--------
+workdir: /home/jackson/openclaw/SpecComposer
+model: gpt-5.3-codex
+provider: openai
+approval: never
+sandbox: workspace-write [workdir, /tmp, $TMPDIR]
+reasoning effort: medium
+reasoning summaries: auto
+session id: 019cb9f7-b383-7991-9b4d-94a95aef88f3
+--------
+user
+You are an expert software engineer. Your mission is to implement a specific task from a PRD inside the current repository.
+
+## Current Task
+
+**Task ID**: T2
+**Title**: Define document block and action models
+**Description**: Create core data structures for documents, blocks, AI actions, and suggestion outputs. Include fields needed for scope, ordering, collapse state, and non-destructive suggestions.
+
+## All Tasks (for context)
+
+- [T1/complete] ✅ — Initialize React TypeScript app foundation (deps: —)
+- [T2/pending] ⏳ — Define document block and action models (deps: T1)
+- [T3/pending] ⏳ — Build block list editing workflow (deps: T2)
+- [T4/pending] ⏳ — Integrate Markdown editor with preview toggle (deps: T3)
+- [T5/pending] ⏳ — Add block collapse and drag reorder (deps: T3, T4)
+- [T6/pending] ⏳ — Implement between-block AI action trigger UX (deps: T5)
+- [T7/pending] ⏳ — Build suggestion panel and output lifecycle (deps: T6)
+- [T8/pending] ⏳ — Implement BYO API key provider settings (deps: T1)
+- [T9/pending] ⏳ — Wire AI execution and scope-aware prompting (deps: T7, T8)
+- [T10/pending] ⏳ — Ship predefined V1 AI action catalog (deps: T9)
+- [T11/pending] ⏳ — Add local document storage and autosave (deps: T2, T5)
+- [T12/pending] ⏳ — Implement clean Markdown export pipeline (deps: T4, T10, T11)
+
+
+## PRD
+
+# SpecComposer — Product Requirements Document
+
+**Version:** 0.1 (Draft)
+**Status:** In Progress
+**Last Updated:** 2026-02-27
+
+---
+
+## 1. Overview
+
+### 1.1 Problem Statement
+
+Writing business specifications and functional requirements is hard. The process is non-linear, inconsistent, and prone to gaps. Existing tools either treat the document as one flat blob of text (Google Docs, Notion) or require heavy tooling overhead (Jira, Confluence). There is no tool that treats a spec document as a set of **discrete, refineable units** that an AI can act on intelligently.
+
+### 1.2 Vision
+
+SpecComposer is an AI-assisted Markdown editor modeled after Jupyter Notebooks — but for structured prose. Each "block" is a self-contained section of a requirements document. Between blocks, users can invoke AI actions to expand, critique, clean up, or validate the content above. The AI is a collaborator, not an autocomplete.
+
+### 1.3 Target Audience
+
+- Software product managers writing functional/non-functional requirements
+- Technical leads translating business needs into structured specs
+- Founders and small teams drafting MVPs without a formal PM structure
+- Technical writers maintaining living specification documents
+
+---
+
+## 2. Core Concepts
+
+### 2.1 The Block
+
+A **Block** is the fundamental unit of SpecComposer. It maps roughly to a section of a Markdown document — a heading followed by its associated content (paragraphs, bullet lists, numbered lists, etc.).
+
+**Key properties:**
+- Has a **title** (typically a Markdown `##` or `###` heading)
+- Contains **freeform Markdown** content: prose, bullet lists, numbered lists, tables
+- Is **independently addressable** by AI actions
+- Has no schema — content type is inferred by the AI at action time
+- Is **portable**: blocks can be pasted in from external Markdown or started fresh
+
+**What a block is NOT:**
+- A code cell (no execution)
+- A database row (no enforced schema)
+- A form (no fixed fields)
+
+### 2.2 The AI Action
+
+An **AI Action** is an operation the user invokes between or on a block. Actions produce output that appears **below the block** as a suggestion panel. The user reviews the output and manually merges what they want into the block.
+
+**Action scope:**
+- **Block-scoped:** AI only sees the content of the target block
+- **Document-scoped:** AI sees all blocks in the current file as context
+
+**Action output behavior:**
+- Output appears in a collapsible suggestion panel beneath the block
+- Output is **never auto-applied** — user must explicitly copy/merge content into the block
+- Output panel can be dismissed without affecting the block
+- Multiple action outputs can coexist below a block simultaneously
+
+### 2.3 The Document
+
+A SpecComposer document is a sequence of blocks. It maps 1:1 to a standard Markdown file on export.
+
+**Export behavior:**
+- All AI action outputs and suggestion panels are stripped
+- Block titles and content are serialized as plain Markdown
+- The output is a clean, portable `.md` file
+
+---
+
+## 3. Features
+
+### 3.1 Block Editor
+
+- Blocks are rendered in a vertical list, top to bottom
+- Each block has:
+  - An editable title field
+  - A Markdown editor body (with live preview toggle)
+  - An AI action toolbar that appears between blocks
+- Blocks can be reordered via drag-and-drop
+- Blocks can be added, deleted, duplicated
+- Blocks can be collapsed to title-only view for document overview
+
+### 3.2 Predefined AI Actions (V1 Set)
+
+These are the core built-in actions. All are available in block scope by default; document scope is an explicit opt-in toggle per action.
+
+#### `Gap Hunter`
+- **What it does:** Identifies missing edge cases, unstated assumptions, and uncovered scenarios in a block
+- **Best for:** Functional requirement lists
+- **Example output:** "This block defines the happy path for user login but does not address: rate limiting, account lockout, SSO/OAuth flows, or session expiry behavior."
+- **Scope:** Block (with optional Document toggle to cross-reference other blocks)
+
+#### `Ambiguity Destroyer`
+- **What it does:** Finds vague or unmeasurable language and suggests concrete, specific alternatives
+- **Best for:** Non-functional requirements ("the system should be fast")
+- **Example output:** "'Fast' is undefined. Consider: p95 API response time < 200ms, page LCP < 2.5s (Core Web Vitals), or support 5,000 concurrent users at peak load."
+- **Scope:** Block
+
+#### `Consistency Check`
+- **What it does:** Reviews the current block for internal contradictions or conflicting statements
+- **Best for:** Any requirements block after a round of editing
+- **Example output:** "Requirement 3 states the system must support offline mode. Requirement 7 states all data must sync in real-time. These conflict — clarify when real-time sync is required vs. when offline is acceptable."
+- **Scope:** Block or Document
+
+#### `Scenario Expander`
+- **What it does:** Takes a list of features or requirements and generates corresponding user stories or Gherkin-style acceptance criteria
+- **Best for:** Feature blocks that need test coverage framing
+- **Example output:** Given/When/Then scenarios for each listed requirement
+- **Scope:** Block
+
+#### `Stakeholder Review`
+- **What it does:** Critiques the document from a specified stakeholder perspective
+- **Personas available:** Developer, Product Manager, Security Engineer, UX Designer, Legal/Compliance
+- **Best for:** Document-level sanity check before sharing externally
+- **Example output:** "From a Security Engineer's perspective: there is no mention of authentication token expiry, data encryption at rest, or GDPR compliance requirements."
+- **Scope:** Document only
+
+#### `Spell & Style Correction`
+- **What it does:** Grammar, spelling, and professional tone cleanup. No structural changes.
+- **Scope:** Block
+
+### 3.3 User-Defined Actions
+
+Users can define custom AI actions stored at the application level (global) or per-document (local, saved in document frontmatter).
+
+**Each custom action defines:**
+- A **name** (displayed in the action menu)
+- A **prompt template** (supports `{{block_content}}` and `{{document_content}}` variables)
+- A **scope** (block or document)
+- An optional **description**
+
+**Example custom action:**
+```
+Name: "Check Against Stripe API Constraints"
+Prompt: "Review the following requirements block and identify any constraints or limitations imposed by the Stripe API that might affect implementation:\n\n{{block_content}}"
+Scope: Block
+```
+
+### 3.4 Document Management
+
+- Documents are stored as `.md` files locally (browser LocalStorage for V1, file system for V2)
+- Document list/sidebar for navigating multiple specs
+- Autosave on every edit
+- Export to clean Markdown (all AI metadata stripped)
+- Import from existing Markdown (splits on heading levels into blocks)
+
+---
+
+## 4. UX & Interaction Design
+
+### 4.1 Core Interaction Loop
+
+```
+1. User creates a block (or pastes in existing Markdown)
+2. User writes/edits content in block editor
+3. User clicks AI action button between blocks
+4. AI action runs, suggestion panel appears below block
+5. User reads output, manually copies/rewrites block content
+6. User dismisses suggestion panel
+7. Repeat
+```
+
+### 4.2 Action Trigger UX
+
+- A subtle `+ AI` button appears between blocks on hover
+- Clicking it opens a dropdown with all available actions
+- Document-scoped actions are visually distinguished (e.g., a globe icon)
+- Running an action shows a loading state in the suggestion panel
+- Completed output is collapsible/expandable
+
+### 4.3 Suggestion Panel
+
+- Appears inline below the source block
+- Styled differently from block content (distinct background/border)
+- Has a copy-all button and a dismiss button
+- Does NOT modify the block automatically
+
+---
+
+## 5. Technical Architecture (High-Level)
+
+### 5.1 Frontend
+
+- **Framework:** React (with TypeScript) — chosen for ecosystem maturity and component model
+- **Editor:** ProseMirror or CodeMirror 6 for the Markdown editor (both support custom block structures)
+- **Styling:** Tailwind CSS
+- **State management:** Zustand or Jotai (lightweight, no Redux overhead for V1)
+
+### 5.2 AI Integration
+
+- **V1:** BYO API key (OpenAI GPT-4o or Anthropic Claude) — no hosted backend required
+- API key stored in browser LocalStorage (user-managed)
+- All LLM calls made client-side to provider API directly
+- Prompt templates are built and dispatched in the frontend
+
+### 5.3 Data Storage
+
+- **V1:** LocalStorage / IndexedDB for document persistence (local-first, no login required)
+- **V2:** Optional backend (Node.js + SQLite or Supabase) for sync and collaboration
+
+### 5.4 Export
+
+- Markdown serialization strips all non-content metadata from blocks
+- Output is a valid, clean `.md` file compatible with any Markdown renderer
+
+---
+
+## 6. Out of Scope (V1)
+
+- Real-time collaboration / multiplayer
+- Code cell execution
+- Version history / git integration (planned for V2)
+- Mobile support
+- Native desktop app (Electron/Tauri)
+- Built-in AI model (no hosted inference in V1)
+
+---
+
+## 7. Success Metrics
+
+- User can create a multi-block spec document and export clean Markdown in < 5 minutes
+- AI actions return contextually relevant output for requirements blocks > 80% of user satisfaction rating
+- Custom actions are used by > 30% of active users (indicating the preset actions leave gaps)
+- Document import from existing Markdown works without data loss
+
+---
+
+## 8. Open Questions
+
+1. **Block isolation vs. document awareness:** Should "Gap Hunter" automatically cross-reference other blocks, or is that a separate explicit action? (Recommendation: explicit for V1 — keep UX simple.)
+2. **Output merge UX:** Is copy-paste sufficient, or do we need click-to-insert buttons per suggestion item?
+3. **Custom prompt storage:** Per-document frontmatter vs. global app settings?
+4. **Stack answered:** React + BYO key + LocalStorage for V1.
+
+---
+
+## 9. Milestones
+
+| Phase | Scope | Target |
+|---|---|---|
+| V0 | Block editor with Markdown, no AI | MVP shell |
+| V1 | Predefined AI actions, BYO key, export | Public open source release |
+| V2 | Custom actions, document import, file system storage | Feature complete |
+| V3 | Collaboration, version history | Growth phase |
+
+
+## Progress Log
+
+
+## 2026-03-04 17:49:03 UTC
+
+**Task T1 complete** — Initialize React TypeScript app foundation
+
+(iteration 1)
+
+
+## Instructions
+
+1. Implement **"Define document block and action models"** as described above.
+2. Write clean, production-quality code — handle errors, add comments where helpful.
+3. If a test suite exists (cargo test, npm test, pytest, etc.) run it and fix any failures.
+4. When the task is **fully and completely done**, output this token on its own line:
+
+   <promise>COMPLETE</promise>
+
+5. If you cannot finish in this iteration, do as much as possible and explain what still remains — do NOT output the completion token.
+
+Only output `<promise>COMPLETE</promise>` when you are genuinely confident the task is done.
+
+mcp startup: no servers
+
+thinking
+**Planning implementation steps**
+codex
+I’m implementing T2 by adding core TypeScript models for documents, blocks, AI actions, and suggestion outputs, then wiring any needed exports/usages and running the test suite. I’ll scan the current project structure first to align with existing conventions.
+exec
+/usr/bin/zsh -lc 'ls -la' in /home/jackson/openclaw/SpecComposerexec
+/usr/bin/zsh -lc 'rg --files' in /home/jackson/openclaw/SpecComposerexec
+/usr/bin/zsh -lc 'rg -n "type|interface|model|block|document|action|suggestion|zustand|store" src' in /home/jackson/openclaw/SpecComposer succeeded in 51ms:
+total 48
+drwxr-xr-x 1 jackson jackson   294 Mar  4 19:48 .
+drwxr-xr-x 1 jackson jackson  1078 Mar  4 19:43 ..
+drwxr-xr-x 1 jackson jackson   160 Mar  4 19:49 .git
+-rw-r--r-- 1 jackson jackson   114 Mar  4 19:48 .gitignore
+drwxr-xr-x 1 jackson jackson    58 Mar  4 19:49 .ralph
+-rw-r--r-- 1 jackson jackson 10219 Mar  4 19:43 PRD.md
+-rw-r--r-- 1 jackson jackson   419 Mar  4 19:45 README.md
+-rw-r--r-- 1 jackson jackson   448 Mar  4 19:44 index.html
+-rw-r--r-- 1 jackson jackson   897 Mar  4 19:48 package.json
+-rw-r--r-- 1 jackson jackson    83 Mar  4 19:44 postcss.config.cjs
+drwxr-xr-x 1 jackson jackson     0 Mar  4 19:44 public
+drwxr-xr-x 1 jackson jackson    96 Mar  4 19:45 src
+-rw-r--r-- 1 jackson jackson   530 Mar  4 19:44 tailwind.config.ts
+-rw-r--r-- 1 jackson jackson   566 Mar  4 19:44 tsconfig.json
+-rw-r--r-- 1 jackson jackson   210 Mar  4 19:44 tsconfig.node.json
+-rw-r--r-- 1 jackson jackson   136 Mar  4 19:44 vite.config.ts
+ succeeded in 51ms:
+package.json
+README.md
+tailwind.config.ts
+postcss.config.cjs
+vite.config.ts
+tsconfig.node.json
+tsconfig.json
+index.html
+PRD.md
+src/main.tsx
+src/styles.css
+src/vite-env.d.ts
+src/shared/lib/cn.ts
+src/shared/ui/index.ts
+src/shared/ui/TextArea.tsx
+src/shared/ui/Input.tsx
+src/shared/ui/Card.tsx
+src/shared/ui/Button.tsx
+src/app/store/uiStore.ts
+src/features/editor/pages/NotFoundPage.tsx
+ succeeded in 50ms:
+src/main.tsx:7:ReactDOM.createRoot(document.getElementById("root")!).render(
+src/vite-env.d.ts:1:/// <reference types="vite/client" />
+src/app/store/uiStore.ts:1:import { create } from "zustand";
+src/app/store/uiStore.ts:3:type UiState = {
+src/shared/lib/cn.ts:1:import { clsx, type ClassValue } from "clsx";
+src/shared/ui/Input.tsx:1:import type { InputHTMLAttributes } from "react";
+src/shared/ui/TextArea.tsx:1:import type { TextareaHTMLAttributes } from "react";
+src/shared/ui/Card.tsx:1:import type { PropsWithChildren } from "react";
+src/shared/ui/Card.tsx:5:type CardProps = PropsWithChildren<{
+src/features/editor/pages/EditorHomePage.tsx:12:          Foundation shell for block-based editing and AI actions. Next tasks will wire real block models and
+src/features/editor/pages/EditorHomePage.tsx:20:          <TextArea aria-label="Block content" rows={6} placeholder="Write block markdown here..." />
+src/shared/ui/Button.tsx:1:import type { ButtonHTMLAttributes } from "react";
+src/shared/ui/Button.tsx:5:type ButtonVariant = "primary" | "secondary" | "ghost";
+src/shared/ui/Button.tsx:7:type ButtonProps = ButtonHTMLAttributes<HTMLButtonElement> & {
+src/shared/ui/Button.tsx:17:export function Button({ className, variant = "primary", type = "button", ...props }: ButtonProps): JSX.Element {
+src/shared/ui/Button.tsx:25:      type={type}
+src/app/layout/AppShell.tsx:3:import { useUiStore } from "../store/uiStore";
+src/app/layout/AppShell.tsx:26:            <p className="mt-3 text-sm text-zinc-600">Block navigation and document list will live here.</p>
+
+thinking
+**Inspecting existing styles**
+codex
+I found a minimal shell with Zustand and no domain models yet. I’m now reading the store/page files to add these models in the right place and keep naming consistent.
+exec
+/usr/bin/zsh -lc 'cat package.json' in /home/jackson/openclaw/SpecComposerexec
+/usr/bin/zsh -lc "sed -n '1,220p' src/app/store/uiStore.ts" in /home/jackson/openclaw/SpecComposerexec
+/usr/bin/zsh -lc "sed -n '1,220p' README.md" in /home/jackson/openclaw/SpecComposerexec
+/usr/bin/zsh -lc "sed -n '1,260p' src/features/editor/pages/EditorHomePage.tsx" in /home/jackson/openclaw/SpecComposer succeeded in 51ms:
+{
+  "name": "spec-composer",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc -b && vite build",
+    "preview": "vite preview",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run --passWithNoTests"
+  },
+  "dependencies": {
+    "clsx": "^2.1.1",
+    "react": "^18.3.1",
+    "react-dom": "^18.3.1",
+    "react-router-dom": "^6.30.1",
+    "tailwind-merge": "^2.5.5",
+    "zustand": "^5.0.6"
+  },
+ succeeded in 51ms:
+import { Card } from "../../../shared/ui/Card";
+import { Button } from "../../../shared/ui/Button";
+import { Input } from "../../../shared/ui/Input";
+import { TextArea } from "../../../shared/ui/TextArea";
+
+export function EditorHomePage(): JSX.Element {
+  return (
+    <div className="space-y-6">
+      <div>
+        <h2 className="text-2xl font-semibold text-ink">Document Workspace</h2>
+        <p className="mt-2 text-sm text-zinc-600">
+          Foundation shell for block-based editing and AI actions. Next tasks will wire real block models and
+          behaviors.
+        </p>
+      </div>
+
+      <Card title="Starter Block Primitive" description="Shared components for upcoming editor workflows.">
+        <div className="space-y-3">
+          <Input aria-label="Block title" placeholder="Block title (e.g. Functional Requirements)" />
+          <TextArea aria-label="Block content" rows={6} placeholder="Write block markdown here..." />
+ succeeded in 51ms:
+import { create } from "zustand";
+
+type UiState = {
+  sidebarOpen: boolean;
+  toggleSidebar: () => void;
+};
+
+export const useUiStore = create<UiState>((set) => ({
+  sidebarOpen: true,
+  toggleSidebar: () => {
+    set((state) => ({ sidebarOpen: !state.sidebarOpen }));
+  },
+}));
+ succeeded in 51ms:
+# SpecComposer Frontend
+
+React + TypeScript + Tailwind CSS foundation for the SpecComposer app.
+
+## Stack
+
+- React 18 + TypeScript
+- Vite
+- React Router
+- Zustand
+- Tailwind CSS
+
+## Scripts
+
+- `npm run dev` - start local dev server
+- `npm run build` - typecheck and production build
+- `npm run preview` - preview production build
+- `npm run typecheck` - TypeScript check only
+- `npm run test` - run unit tests (Vitest)
+
+thinking
+**Planning model placement**
+exec
+/usr/bin/zsh -lc 'find src -maxdepth 4 -type d | sort' in /home/jackson/openclaw/SpecComposer succeeded in 51ms:
+src
+src/app
+src/app/layout
+src/app/router
+src/app/store
+src/features
+src/features/editor
+src/features/editor/pages
+src/shared
+src/shared/lib
+src/shared/ui
+
+thinking
+**Designing domain models**
+codex
+I have enough context to implement a dedicated domain model module. Next I’m adding strongly typed interfaces plus safe factory/validation helpers (for IDs, scope, ordering, collapse state, and suggestion lifecycle) and then I’ll add focused unit tests for those helpers.
+exec
+/usr/bin/zsh -lc 'cat tsconfig.json' in /home/jackson/openclaw/SpecComposerexec
+/usr/bin/zsh -lc 'cat vite.config.ts' in /home/jackson/openclaw/SpecComposerexec
+/usr/bin/zsh -lc 'rg --files | rg "vitest|test|spec"' in /home/jackson/openclaw/SpecComposer succeeded in 50ms:
+{
+  "compilerOptions": {
+    "target": "ES2020",
+    "useDefineForClassFields": true,
+    "lib": ["ES2020", "DOM", "DOM.Iterable"],
+    "module": "ESNext",
+    "skipLibCheck": true,
+    "moduleResolution": "Bundler",
+    "allowImportingTsExtensions": false,
+    "resolveJsonModule": true,
+    "isolatedModules": true,
+    "esModuleInterop": true,
+    "jsx": "react-jsx",
+    "strict": true,
+    "noUnusedLocals": true,
+    "noUnusedParameters": true,
+    "noFallthroughCasesInSwitch": true,
+    "types": ["vite/client"]
+  },
+  "include": ["src", "vite.config.ts"]
+ succeeded in 51ms:
+import { defineConfig } from "vite";
+import react from "@vitejs/plugin-react";
+
+export default defineConfig({
+  plugins: [react()],
+});
+ exited 1 in 51ms:
+
+
+thinking
+**Designing document and action models**
+codex
+I’m starting file edits now: creating a new editor model module with typed entities plus factory/transition functions that enforce valid order, scope, and suggestion lifecycle for non-destructive AI outputs.
+exec
+/usr/bin/zsh -lc "mkdir -p src/features/editor/model && cat > src/features/editor/model/documentModels.ts <<'EOF'
+export const ACTION_SCOPES = [\"block\", \"document\"] as const;
+
+export type ActionScope = (typeof ACTION_SCOPES)[number];
+
+export const ACTION_TYPES = [\"predefined\", \"custom\"] as const;
+
+export type ActionType = (typeof ACTION_TYPES)[number];
+
+export const SUGGESTION_STATUSES = [\"loading\", \"ready\", \"error\", \"dismissed\"] as const;
+
+export type SuggestionStatus = (typeof SUGGESTION_STATUSES)[number];
+
+export interface BlockSnapshot {
+  id: string;
+  title: string;
+  markdown: string;
+  order: number;
+}
+
+export interface BlockModel {
+  id: string;
+  title: string;
+  markdown: string;
+  order: number;
+  isCollapsed: boolean;
+}
+
+export interface ActionModel {
+  id: string;
+  name: string;
+  type: ActionType;
+  scope: ActionScope;
+  description?: string;
+  promptTemplate?: string;
+}
+
+export interface SuggestionOutputModel {
+  id: string;
+  sourceBlockId: string;
+  sourceBlockSnapshot: BlockSnapshot;
+  actionId: string;
+  scope: ActionScope;
+  status: SuggestionStatus;
+  outputMarkdown: string;
+  errorMessage?: string;
+  createdAt: string;
+  updatedAt: string;
+  dismissedAt?: string;
+}
+
+export interface DocumentModel {
+  id: string;
+  title: string;
+  blocks: BlockModel[];
+  suggestions: SuggestionOutputModel[];
+  customActions: ActionModel[];
+  createdAt: string;
+  updatedAt: string;
+}
+
+export type CreateBlockInput = {
+  id?: string;
+  title?: string;
+  markdown?: string;
+  order: number;
+  isCollapsed?: boolean;
+};
+
+export type CreateSuggestionInput = {
+  id?: string;
+  sourceBlock: BlockModel;
+  actionId: string;
+  scope: ActionScope;
+};
+
+export function createDocument(input?: Partial<Pick<DocumentModel, \"id\" | \"title\" | \"blocks\" | \"suggestions\" | \"customActions\">>): DocumentModel {
+  const now = toIsoNow();
+
+  const blocks = reindexBlocks(input?.blocks ?? []);
+
+  return {
+    id: input?.id ?? createId(\"doc\"),
+    title: input?.title?.trim() || \"Untitled Spec\",
+    blocks,
+    suggestions: input?.suggestions ?? [],
+    customActions: input?.customActions ?? [],
+    createdAt: now,
+    updatedAt: now,
+  };
+}
+
+export function createBlock(input: CreateBlockInput): BlockModel {
+  assertOrder(input.order);
+
+  return {
+    id: input.id ?? createId(\"block\"),
+    title: input.title?.trim() || \"Untitled Block\",
+    markdown: input.markdown ?? \"\",
+    order: input.order,
+    isCollapsed: input.isCollapsed ?? false,
+  };
+}
+
+export function reindexBlocks(blocks: BlockModel[]): BlockModel[] {
+  return [...blocks]
+    .sort((a, b) => a.order - b.order)
+    .map((block, index) => ({ ...block, order: index }));
+}
+
+export function setBlockCollapsed(block: BlockModel, isCollapsed: boolean): BlockModel {
+  return {
+    ...block,
+    isCollapsed,
+  };
+}
+
+export function createSuggestion(input: CreateSuggestionInput): SuggestionOutputModel {
+  assertScope(input.scope);
+
+  const now = toIsoNow();
+
+  return {
+    id: input.id ?? createId(\"suggestion\"),
+    sourceBlockId: input.sourceBlock.id,
+    sourceBlockSnapshot: snapshotBlock(input.sourceBlock),
+    actionId: input.actionId,
+    scope: input.scope,
+    status: \"loading\",
+    outputMarkdown: \"\",
+    createdAt: now,
+    updatedAt: now,
+  };
+}
+
+export function completeSuggestion(suggestion: SuggestionOutputModel, outputMarkdown: string): SuggestionOutputModel {
+  assertSuggestionStatusTransition(suggestion.status, \"ready\");
+
+  return {
+    ...suggestion,
+    status: \"ready\",
+    outputMarkdown,
+    errorMessage: undefined,
+    updatedAt: toIsoNow(),
+  };
+}
+
+export function failSuggestion(suggestion: SuggestionOutputModel, errorMessage: string): SuggestionOutputModel {
+  assertSuggestionStatusTransition(suggestion.status, \"error\");
+
+  return {
+    ...suggestion,
+    status: \"error\",
+    errorMessage,
+    updatedAt: toIsoNow(),
+  };
+}
+
+export function dismissSuggestion(suggestion: SuggestionOutputModel): SuggestionOutputModel {
+  assertSuggestionStatusTransition(suggestion.status, \"dismissed\");
+
+  const now = toIsoNow();
+
+  return {
+    ...suggestion,
+    status: \"dismissed\",
+    dismissedAt: now,
+    updatedAt: now,
+  };
+}
+
+function snapshotBlock(block: BlockModel): BlockSnapshot {
+  return {
+    id: block.id,
+    title: block.title,
+    markdown: block.markdown,
+    order: block.order,
+  };
+}
+
+function assertScope(scope: string): asserts scope is ActionScope {
+  if ("'!ACTION_SCOPES.includes(scope as ActionScope)) {
+    throw new Error(`Invalid action scope: ${scope}`);
+  }
+}
+
+function assertOrder(order: number): void {
+  if (!Number.isInteger(order) || order < 0) {
+    throw new Error(`Block order must be a non-negative integer. Received: ${order}`);
+  }
+}
+
+function assertSuggestionStatusTransition(from: SuggestionStatus, to: SuggestionStatus): void {
+  if (from === "dismissed") {
+    throw new Error(`Cannot transition suggestion from ${from} to ${to}.`);
+  }
+
+  if ((from === "ready" || from === "error") && to !== "dismissed") {
+    throw new Error(`Cannot transition suggestion from ${from} to ${to}.`);
+  }
+
+  if (from === "loading" && to === "loading") {
+    throw new Error("Suggestion is already loading.");
+  }
+}
+
+function toIsoNow(): string {
+  return new Date().toISOString();
+}
+
+function createId(prefix: string): string {
+  if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") {
+    return `${prefix}_${crypto.randomUUID()}`;
+  }
+
+  return `${prefix}_${Date.now()}_${Math.random().toString(16).slice(2)}`;
+}
+EOF' in /home/jackson/openclaw/SpecComposer succeeded in 51ms:
+
+
+thinking
+**Creating index export file**
+exec
+/usr/bin/zsh -lc "cat > src/features/editor/model/index.ts <<'EOF'
+export * from \"./documentModels\";
+EOF" in /home/jackson/openclaw/SpecComposer succeeded in 50ms:
+
+
+thinking
+**Creating initial test file**
+codex
+I’ve added the model module and an export barrel. Next I’m adding unit tests to validate order/scope constraints and the suggestion lifecycle behavior so this foundation is safe for upcoming tasks.
+exec
+/usr/bin/zsh -lc "cat > src/features/editor/model/documentModels.test.ts <<'EOF'
+import { describe, expect, it } from \"vitest\";
+
+import {
+  completeSuggestion,
+  createBlock,
+  createDocument,
+  createSuggestion,
+  dismissSuggestion,
+  failSuggestion,
+  reindexBlocks,
+} from \"./documentModels\";
+
+describe(\"documentModels\", () => {
+  it(\"creates blocks with defaults\", () => {
+    const block = createBlock({ order: 0 });
+
+    expect(block.title).toBe(\"Untitled Block\");
+    expect(block.markdown).toBe(\"\");
+    expect(block.isCollapsed).toBe(false);
+    expect(block.order).toBe(0);
+    expect(block.id.startsWith(\"block_\")).toBe(true);
+  });
+
+  it(\"rejects invalid block order\", () => {
+    expect(() => createBlock({ order: -1 })).toThrow(/non-negative integer/);
+    expect(() => createBlock({ order: 1.5 })).toThrow(/non-negative integer/);
+  });
+
+  it(\"reindexes blocks based on current order\", () => {
+    const blocks = [
+      createBlock({ id: \"b2\", order: 2, title: \"Second\" }),
+      createBlock({ id: \"b0\", order: 0, title: \"First\" }),
+      createBlock({ id: \"b1\", order: 1, title: \"Middle\" }),
+    ];
+
+    const reindexed = reindexBlocks(blocks);
+
+    expect(reindexed.map((block) => block.id)).toEqual([\"b0\", \"b1\", \"b2\"]);
+    expect(reindexed.map((block) => block.order)).toEqual([0, 1, 2]);
+  });
+
+  it(\"creates document with default title and reindexed blocks\", () => {
+    const doc = createDocument({ blocks: [createBlock({ id: \"b\", order: 3 })] });
+
+    expect(doc.title).toBe(\"Untitled Spec\");
+    expect(doc.blocks[0]?.order).toBe(0);
+    expect(doc.id.startsWith(\"doc_\")).toBe(true);
+    expect(doc.suggestions).toEqual([]);
+  });
+
+  it(\"captures source block snapshot for non-destructive suggestion output\", () => {
+    const block = createBlock({ id: \"block_1\", title: \"Scope\", markdown: \"Original\", order: 0 });
+
+    const suggestion = createSuggestion({
+      sourceBlock: block,
+      actionId: \"gap-hunter\",
+      scope: \"block\",
+    });
+
+    block.markdown = \"Mutated content\";
+
+    expect(suggestion.status).toBe(\"loading\");
+    expect(suggestion.sourceBlockSnapshot.markdown).toBe(\"Original\");
+  });
+
+  it(\"supports suggestion lifecycle transitions\", () => {
+    const block = createBlock({ order: 0 });
+
+    const loading = createSuggestion({
+      sourceBlock: block,
+      actionId: \"consistency-check\",
+      scope: \"document\",
+    });
+
+    const ready = completeSuggestion(loading, \"Refined output\");
+
+    expect(ready.status).toBe(\"ready\");
+    expect(ready.outputMarkdown).toBe(\"Refined output\");
+
+    const dismissed = dismissSuggestion(ready);
+
+    expect(dismissed.status).toBe(\"dismissed\");
+    expect(dismissed.dismissedAt).toBeTruthy();
+  });
+
+  it(\"captures errors and blocks invalid transitions\", () => {
+    const block = createBlock({ order: 0 });
+
+    const loading = createSuggestion({
+      sourceBlock: block,
+      actionId: \"ambiguity-destroyer\",
+      scope: \"block\",
+    });
+
+    const errored = failSuggestion(loading, \"Rate limit\");
+
+    expect(errored.status).toBe(\"error\");
+    expect(errored.errorMessage).toBe(\"Rate limit\");
+    expect(() => completeSuggestion(errored, \"Should fail\")).toThrow(/Cannot transition suggestion/);
+
+    const dismissed = dismissSuggestion(errored);
+    expect(() => dismissSuggestion(dismissed)).toThrow(/Cannot transition suggestion/);
+  });
+
+  it(\"rejects invalid suggestion scope\", () => {
+    const block = createBlock({ order: 0 });
+
+    expect(() =>
+      createSuggestion({
+        sourceBlock: block,
+        actionId: \"gap-hunter\",
+        scope: \"invalid\" as \"block\",
+      }),
+    ).toThrow(/Invalid action scope/);
+  });
+});
+EOF" in /home/jackson/openclaw/SpecComposer succeeded in 51ms:
+
+
+thinking
+**Considering adjusting strict type checks**
+codex
+I finished the initial implementation and tests. I’m running `npm test` and `npm run build` now to verify everything compiles and passes before I finalize.
+exec
+/usr/bin/zsh -lc 'npm run build' in /home/jackson/openclaw/SpecComposerexec
+/usr/bin/zsh -lc 'npm test' in /home/jackson/openclaw/SpecComposer exited 127 in 51ms:
+
+> spec-composer@0.1.0 build
+> tsc -b && vite build
+
+sh: line 1: tsc: command not found
+ exited 127 in 51ms:
+
+> spec-composer@0.1.0 test
+> vitest run --passWithNoTests
+
+sh: line 1: vitest: command not found
+
+thinking
+**Attempting dependency installation**
+codex
+The checks failed because project dependencies are not installed (`vitest`/`tsc` binaries missing). I’ll install packages locally and rerun the test/build verification.
+exec
+/usr/bin/zsh -lc 'npm install' in /home/jackson/openclaw/SpecComposer
+thinking
+**Planning poll session**
+
+thinking
+**Waiting for process completion**
+
+thinking
+**Retrying output polling**
+
+thinking
+**Handling hung npm install process**
+
+thinking
+**Checking node_modules existence**
+codex
+`npm install` returned no visible output from the runner, so I’m quickly checking whether `node_modules` was created; if not, I’ll retry with a TTY to capture progress/errors clearly.
+exec
+/usr/bin/zsh -lc 'test -d node_modules && echo yes || echo no' in /home/jackson/openclaw/SpecComposer succeeded in 50ms:
+no
+exec
+/usr/bin/zsh -lc "ls -la | sed -n '1,120p'" in /home/jackson/openclaw/SpecComposer succeeded in 51ms:
+total 48
+drwxr-xr-x 1 jackson jackson   294 Mar  4 19:48 .
+drwxr-xr-x 1 jackson jackson  1078 Mar  4 19:43 ..
+drwxr-xr-x 1 jackson jackson   160 Mar  4 19:52 .git
+-rw-r--r-- 1 jackson jackson   114 Mar  4 19:48 .gitignore
+drwxr-xr-x 1 jackson jackson    58 Mar  4 19:49 .ralph
+-rw-r--r-- 1 jackson jackson 10219 Mar  4 19:43 PRD.md
+-rw-r--r-- 1 jackson jackson   419 Mar  4 19:45 README.md
+-rw-r--r-- 1 jackson jackson   448 Mar  4 19:44 index.html
+-rw-r--r-- 1 jackson jackson   897 Mar  4 19:48 package.json
+-rw-r--r-- 1 jackson jackson    83 Mar  4 19:44 postcss.config.cjs
+drwxr-xr-x 1 jackson jackson     0 Mar  4 19:44 public
+drwxr-xr-x 1 jackson jackson    96 Mar  4 19:45 src
+-rw-r--r-- 1 jackson jackson   530 Mar  4 19:44 tailwind.config.ts
+-rw-r--r-- 1 jackson jackson   566 Mar  4 19:44 tsconfig.json
+-rw-r--r-- 1 jackson jackson   210 Mar  4 19:44 tsconfig.node.json
+-rw-r--r-- 1 jackson jackson   136 Mar  4 19:44 vite.config.ts
+
+thinking
+**Testing install with TTY**
+codex
+`node_modules` is still missing, so install did not complete. I’m retrying with a TTY to capture the exact failure and then proceed with the best available validation path.
+exec
+/usr/bin/zsh -lc 'npm install --no-audit --no-fund' in /home/jackson/openclaw/SpecComposer
+thinking
+**Testing input delivery methods**
+
+thinking
+**Investigating command hang**
+exec
+/usr/bin/zsh -lc 'ps -ef | rg "npm install|node .*npm" | rg -v rg' in /home/jackson/openclaw/SpecComposer succeeded in 51ms:
+jackson  2553589    1100  0 Feb27 ?        00:00:21 /home/jackson/.local/share/mise/installs/node/25.1.0/bin/node --conditions node --conditions development --conditions svelte --experimental-import-meta-resolve --require /home/jackson/projects/gsd-visual/frontend/node_modules/.pnpm/vitest@4.0.18_@types+node@25.3.0_jiti@2.6.1_jsdom@28.1.0_lightningcss@1.31.1/node_modules/vitest/suppress-warnings.cjs /home/jackson/projects/gsd-visual/frontend/node_modules/.pnpm/vitest@4.0.18_@types+node@25.3.0_jiti@2.6.1_jsdom@28.1.0_lightningcss@1.31.1/node_modules/vitest/dist/workers/forks.js
+jackson  3470923 3469642  0 19:50 ?        00:00:00 npm install
+jackson  3472618 3469642  0 19:53 pts/0    00:00:00 npm install
+
+thinking
+**Handling hanging npm installs**
+exec
+/usr/bin/zsh -lc 'pkill -f "npm install" || true' in /home/jackson/openclaw/SpecComposer exited -1 in 51ms:
+
+ exited -1 in 3m 38s:
+
+ exited 1 in 1m 08s:
+
+
+thinking
+**Investigating unexpected process exit**
+codex
+Package installation appears to hang in this environment (likely due restricted network), so I’ve stopped those processes. I’ll still verify correctness via static inspection and `git diff`, and I’ll report test/build as blocked by missing dependencies.
+exec
+/usr/bin/zsh -lc "sed -n '1,260p' src/features/editor/model/documentModels.ts" in /home/jackson/openclaw/SpecComposerexec
+/usr/bin/zsh -lc "sed -n '1,260p' src/features/editor/model/documentModels.test.ts" in /home/jackson/openclaw/SpecComposerexec
+/usr/bin/zsh -lc 'git status --short' in /home/jackson/openclaw/SpecComposerexec
+/usr/bin/zsh -lc 'ps -ef | rg "npm install" | rg -v rg' in /home/jackson/openclaw/SpecComposer succeeded in 51ms:
+export const ACTION_SCOPES = ["block", "document"] as const;
+
+export type ActionScope = (typeof ACTION_SCOPES)[number];
+
+export const ACTION_TYPES = ["predefined", "custom"] as const;
+
+export type ActionType = (typeof ACTION_TYPES)[number];
+
+export const SUGGESTION_STATUSES = ["loading", "ready", "error", "dismissed"] as const;
+
+export type SuggestionStatus = (typeof SUGGESTION_STATUSES)[number];
+
+export interface BlockSnapshot {
+  id: string;
+  title: string;
+  markdown: string;
+  order: number;
+}
+
+export interface BlockModel {
+ succeeded in 50ms:
+import { describe, expect, it } from "vitest";
+
+import {
+  completeSuggestion,
+  createBlock,
+  createDocument,
+  createSuggestion,
+  dismissSuggestion,
+  failSuggestion,
+  reindexBlocks,
+} from "./documentModels";
+
+describe("documentModels", () => {
+  it("creates blocks with defaults", () => {
+    const block = createBlock({ order: 0 });
+
+    expect(block.title).toBe("Untitled Block");
+    expect(block.markdown).toBe("");
+    expect(block.isCollapsed).toBe(false);
+    expect(block.order).toBe(0);
+ succeeded in 52ms:
+ M .ralph/lock
+ M .ralph/tasks.json
+?? src/features/editor/model/
+ exited 1 in 50ms:
+
+
+thinking
+**Considering typecheck and line tracking**
+codex
+I’ve completed the code changes for T2 and confirmed the new files are present. I’m doing a final sanity pass with line references so you can review quickly, then I’ll report completion status and the validation constraint (dependencies unavailable).
+exec
+/usr/bin/zsh -lc "nl -ba src/features/editor/model/documentModels.ts | sed -n '1,260p'" in /home/jackson/openclaw/SpecComposerexec
+/usr/bin/zsh -lc "nl -ba src/features/editor/model/documentModels.test.ts | sed -n '1,260p'" in /home/jackson/openclaw/SpecComposer succeeded in 50ms:
+     1	export const ACTION_SCOPES = ["block", "document"] as const;
+     2	
+     3	export type ActionScope = (typeof ACTION_SCOPES)[number];
+     4	
+     5	export const ACTION_TYPES = ["predefined", "custom"] as const;
+     6	
+     7	export type ActionType = (typeof ACTION_TYPES)[number];
+     8	
+     9	export const SUGGESTION_STATUSES = ["loading", "ready", "error", "dismissed"] as const;
+    10	
+    11	export type SuggestionStatus = (typeof SUGGESTION_STATUSES)[number];
+    12	
+    13	export interface BlockSnapshot {
+    14	  id: string;
+    15	  title: string;
+    16	  markdown: string;
+    17	  order: number;
+    18	}
+    19	
+    20	export interface BlockModel {
+ succeeded in 51ms:
+     1	import { describe, expect, it } from "vitest";
+     2	
+     3	import {
+     4	  completeSuggestion,
+     5	  createBlock,
+     6	  createDocument,
+     7	  createSuggestion,
+     8	  dismissSuggestion,
+     9	  failSuggestion,
+    10	  reindexBlocks,
+    11	} from "./documentModels";
+    12	
+    13	describe("documentModels", () => {
+    14	  it("creates blocks with defaults", () => {
+    15	    const block = createBlock({ order: 0 });
+    16	
+    17	    expect(block.title).toBe("Untitled Block");
+    18	    expect(block.markdown).toBe("");
+    19	    expect(block.isCollapsed).toBe(false);
+    20	    expect(block.order).toBe(0);
+exec
+/usr/bin/zsh -lc 'nl -ba src/features/editor/model/index.ts' in /home/jackson/openclaw/SpecComposer succeeded in 51ms:
+     1	export * from "./documentModels";
+
+thinking
+**Deciding test run approach**
+codex
+I want to satisfy the “run tests” requirement before closing. I’m making one more long-running dependency install attempt (with extended timeout) in case prior hangs were just slow package resolution.
+exec
+/usr/bin/zsh -lc 'npm install --no-audit --no-fund' in /home/jackson/openclaw/SpecComposer
+thinking
+**Adjusting polling strategy**
+
+thinking
+**Aborting stalled command**
+
+thinking
+**Checking for detached processes**
+exec
+/usr/bin/zsh -lc 'ps -ef | rg "npm install" | rg -v rg' in /home/jackson/openclaw/SpecComposer succeeded in 51ms:
+jackson  3473770 3469642  0 19:54 ?        00:00:00 npm install
+codex
+The install is still hanging without progress output, so I’m terminating it and proceeding with a clear report: implementation is complete, but automated verification is blocked by unavailable dependencies in this environment.
+exec
+/usr/bin/zsh -lc 'kill 3473770 && echo killed' in /home/jackson/openclaw/SpecComposer succeeded in 50ms:
+killed
+ exited -1 in 2m 21s:
+
+exec
+/usr/bin/zsh -lc 'git diff -- src/features/editor/model/documentModels.ts src/features/editor/model/index.ts src/features/editor/model/documentModels.test.ts' in /home/jackson/openclaw/SpecComposer succeeded in 51ms:
+
+
+thinking
+**Summarizing completion status**
+codex
+Implemented T2 by adding core document, block, action, and suggestion models with lifecycle helpers and validation.
+
+**What I Added**
+- New domain models and factories in [documentModels.ts](/home/jackson/openclaw/SpecComposer/src/features/editor/model/documentModels.ts):
+1. `DocumentModel`, `BlockModel`, `ActionModel`, `SuggestionOutputModel`
+2. Scope/type/status enums:
+`ACTION_SCOPES`, `ACTION_TYPES`, `SUGGESTION_STATUSES`
+3. Constructors/helpers:
+`createDocument`, `createBlock`, `reindexBlocks`, `setBlockCollapsed`, `createSuggestion`, `completeSuggestion`, `failSuggestion`, `dismissSuggestion`
+4. Runtime guards for invalid scope/order and invalid suggestion status transitions
+5. Non-destructive suggestion support via `sourceBlockSnapshot` captured at suggestion creation
+
+- Barrel export in [index.ts](/home/jackson/openclaw/SpecComposer/src/features/editor/model/index.ts)
+
+- Unit tests in [documentModels.test.ts](/home/jackson/openclaw/SpecComposer/src/features/editor/model/documentModels.test.ts) covering:
+1. Block defaults and order validation
+2. Reindex behavior
+3. Document defaults
+4. Snapshot immutability for non-destructive suggestions
+5. Suggestion lifecycle transitions and invalid transitions
+6. Invalid scope rejection
+
+**Validation Status**
+- Could not run `npm test` / `npm run build` because dependencies are not installed (`vitest`/`tsc` missing).
+- Multiple `npm install` attempts hung in this environment, so automated verification remains blocked.
+
+**Remaining**
+- Run:
+1. `npm install`
+2. `npm test`
+3. `npm run build`
+- Fix any failures if they appear.
+tokens used
+38,443
+

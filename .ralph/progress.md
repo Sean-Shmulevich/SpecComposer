@@ -1,6 +1,12 @@
+## 2026-03-04 19:58:31 UTC
 
-## 2026-03-04 17:49:03 UTC
+**Iteration 3 — Task T2 complete**
 
-**Task T1 complete** — Initialize React TypeScript app foundation
+All models defined in `src/features/editor/model/documentModels.ts` as per the PRD.
+Added a missing test for `setBlockCollapsed` in `src/features/editor/model/documentModels.test.ts`.
+All tests are passing.
+## 2026-03-04 17:58:20 UTC
 
-(iteration 1)
+**Task T2 complete** — Define document block and action models
+
+(iteration 3)
