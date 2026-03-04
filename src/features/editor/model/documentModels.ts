@@ -206,7 +206,7 @@ export function moveBlockUpById(blocks: BlockModel[], blockId: string): BlockMod
     return reindexBlocks(blocks);
   }
 
-  return moveBlockToIndex(blocks, blockId, sourceBlock.order - 1);
+  return moveBlockToIndexById(blocks, blockId, sourceBlock.order - 1);
 }
 
 export function moveBlockDownById(blocks: BlockModel[], blockId: string): BlockModel[] {
@@ -222,10 +222,10 @@ export function moveBlockDownById(blocks: BlockModel[], blockId: string): BlockM
     return reindexBlocks(blocks);
   }
 
-  return moveBlockToIndex(blocks, blockId, sourceBlock.order + 1);
+  return moveBlockToIndexById(blocks, blockId, sourceBlock.order + 1);
 }
 
-function moveBlockToIndex(blocks: BlockModel[], blockId: string, nextIndex: number): BlockModel[] {
+export function moveBlockToIndexById(blocks: BlockModel[], blockId: string, nextIndex: number): BlockModel[] {
   assertInsertIndex(nextIndex, blocks.length - 1);
 
   const reindexedBlocks = reindexBlocks(blocks);

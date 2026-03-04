@@ -7,8 +7,10 @@ import {
   duplicateBlockById,
   insertBlockAt,
   moveBlockDownById,
+  moveBlockToIndexById,
   moveBlockUpById,
   removeBlockById,
+  setBlockCollapsed,
   updateBlockMarkdown,
   updateBlockTitle,
   type BlockModel,
@@ -25,6 +27,8 @@ type EditorState = {
   duplicateBlock: (blockId: string) => void;
   moveBlockUp: (blockId: string) => void;
   moveBlockDown: (blockId: string) => void;
+  moveBlockToIndex: (blockId: string, nextIndex: number) => void;
+  setBlockCollapsed: (blockId: string, isCollapsed: boolean) => void;
   clearError: () => void;
 };
 
@@ -117,6 +121,30 @@ export const useEditorStore = create<EditorState>((set) => ({
       try {
         return {
           document: withUpdatedBlocks(state.document, moveBlockDownById(state.document.blocks, blockId)),
+          lastError: undefined,
+        };
+      } catch (error) {
+        return { lastError: toErrorMessage(error) };
+      }
+    });
+  },
+  moveBlockToIndex: (blockId, nextIndex) => {
+    set((state) => {
+      try {
+        return {
+          document: withUpdatedBlocks(state.document, moveBlockToIndexById(state.document.blocks, blockId, nextIndex)),
+          lastError: undefined,
+        };
+      } catch (error) {
+        return { lastError: toErrorMessage(error) };
+      }
+    });
+  },
+  setBlockCollapsed: (blockId, isCollapsed) => {
+    set((state) => {
+      try {
+        return {
+          document: updateDocumentBlock(state.document, blockId, (block) => setBlockCollapsed(block, isCollapsed)),
           lastError: undefined,
         };
       } catch (error) {

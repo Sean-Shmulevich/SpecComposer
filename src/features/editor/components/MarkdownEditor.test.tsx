@@ -12,7 +12,7 @@ describe("MarkdownEditor", () => {
 
     expect(screen.getByLabelText("Block 1 markdown")).toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole("button", { name: "Preview" }));
+    fireEvent.click(screen.getByRole("button", { name: "Block 1 preview mode" }));
 
     expect(screen.queryByLabelText("Block 1 markdown")).not.toBeInTheDocument();
     expect(screen.getByLabelText("Block 1 markdown preview")).toBeInTheDocument();

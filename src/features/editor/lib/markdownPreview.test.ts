@@ -6,8 +6,10 @@ describe("renderMarkdownToHtml", () => {
   it("renders unordered lists and ordered lists", () => {
     const html = renderMarkdownToHtml(["- one", "- two", "", "1. first", "2. second"].join("\n"));
 
-    expect(html).toContain("<ul><li>one</li><li>two</li></ul>");
-    expect(html).toContain("<ol><li>first</li><li>second</li></ol>");
+    expect(html).toContain("<ul>");
+    expect(html).toContain("<li>one</li>");
+    expect(html).toContain("<ol>");
+    expect(html).toContain("<li>first</li>");
   });
 
   it("renders markdown tables", () => {

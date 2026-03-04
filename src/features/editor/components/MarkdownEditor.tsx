@@ -1,9 +1,8 @@
-import { useMemo, useState } from "react";
+import { useState } from "react";
 
 import { Button } from "../../../shared/ui";
 import { TextArea } from "../../../shared/ui/TextArea";
-import { cn } from "../../../shared/lib/cn";
-import { renderMarkdownToHtml } from "../lib/markdownPreview";
+import { MarkdownPreview } from "../ui/MarkdownPreview";
 
 type EditorMode = "edit" | "preview";
 
@@ -15,7 +14,6 @@ type MarkdownEditorProps = {
 
 export function MarkdownEditor({ blockLabel, markdown, onChange }: MarkdownEditorProps): JSX.Element {
   const [mode, setMode] = useState<EditorMode>("edit");
-  const previewHtml = useMemo(() => renderMarkdownToHtml(markdown), [markdown]);
   const isPreview = mode === "preview";
 
   return (
@@ -40,11 +38,9 @@ export function MarkdownEditor({ blockLabel, markdown, onChange }: MarkdownEdito
       </div>
 
       {isPreview ? (
-        <div
-          aria-label={`${blockLabel} markdown preview`}
-          className={cn("markdown-preview min-h-40 rounded-lg border border-zinc-200 bg-white px-3 py-2 text-sm text-zinc-900", !markdown.trim() && "text-zinc-400")}
-          dangerouslySetInnerHTML={{ __html: previewHtml || "<p>Nothing to preview yet.</p>" }}
-        />
+        <div aria-label={`${blockLabel} markdown preview`} className="min-h-40 rounded-lg border border-zinc-200 bg-white px-3 py-2 text-sm text-zinc-900">
+          <MarkdownPreview markdown={markdown} />
+        </div>
       ) : (
         <TextArea
           aria-label={`${blockLabel} markdown`}
