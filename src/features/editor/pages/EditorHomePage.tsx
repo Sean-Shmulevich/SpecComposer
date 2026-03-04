@@ -37,9 +37,17 @@ export function EditorHomePage(): JSX.Element {
   const handleDrop = (event: DragEvent<HTMLElement>, targetIndex: number): void => {
     event.preventDefault();
 
+    // Some browsers/tests can lose the payload during drag operations, so we keep a local fallback.
     const draggedId = event.dataTransfer.getData("text/plain") || draggedBlockId;
 
     if (!draggedId) {
+      setDropTargetBlockId(null);
+      return;
+    }
+
+    const targetBlock = document.blocks[targetIndex];
+    if (!targetBlock || targetBlock.id === draggedId) {
+      setDraggedBlockId(null);
       setDropTargetBlockId(null);
       return;
     }
@@ -174,7 +182,12 @@ function BlockEditorCard({
       title={`Block ${order + 1}`}
       className={`bg-white transition-shadow ${isDragActive ? "ring-2 ring-accent/40" : ""}`}
     >
-      <div className="space-y-3" onDragOver={(event) => onDragOver(event, blockId)} onDrop={(event) => onDrop(event, order)}>
+      <div
+        aria-label={`Block ${order + 1} container`}
+        className="space-y-3"
+        onDragOver={(event) => onDragOver(event, blockId)}
+        onDrop={(event) => onDrop(event, order)}
+      >
         <div className="flex items-center justify-end gap-2">
           <Button
             aria-label={`Drag block ${order + 1} to reorder`}
@@ -190,20 +203,26 @@ function BlockEditorCard({
             {isCollapsed ? "Expand" : "Collapse"}
           </Button>
         </div>
-        <Input
-          aria-label={`Block ${order + 1} title`}
-          placeholder="Block title (e.g. Functional Requirements)"
-          value={titleDraft}
-          onChange={(event) => setTitleDraft(event.target.value)}
-          onBlur={() => onTitleCommit(blockId, titleDraft)}
-          onKeyDown={(event) => {
-            if (event.key === "Enter") {
-              event.preventDefault();
-              onTitleCommit(blockId, titleDraft);
-              event.currentTarget.blur();
-            }
-          }}
-        />
+
+        {isCollapsed ? (
+          <p className="rounded-lg border border-zinc-200 bg-zinc-50 px-3 py-2 text-sm font-medium text-zinc-800">{title}</p>
+        ) : (
+          <Input
+            aria-label={`Block ${order + 1} title`}
+            placeholder="Block title (e.g. Functional Requirements)"
+            value={titleDraft}
+            onChange={(event) => setTitleDraft(event.target.value)}
+            onBlur={() => onTitleCommit(blockId, titleDraft)}
+            onKeyDown={(event) => {
+              if (event.key === "Enter") {
+                event.preventDefault();
+                onTitleCommit(blockId, titleDraft);
+                event.currentTarget.blur();
+              }
+            }}
+          />
+        )}
+
         {isCollapsed ? null : (
           <MarkdownEditor
             blockLabel={`Block ${order + 1}`}

@@ -1,0 +1,3142 @@
+=== EXIT CODE: Some(0) ===
+
+=== STDOUT ===
+<promise>COMPLETE</promise>
+
+
+=== STDERR ===
+Reading prompt from stdin...
+OpenAI Codex v0.98.0 (research preview)
+--------
+workdir: /home/jackson/openclaw/SpecComposer
+model: gpt-5.3-codex
+provider: openai
+approval: never
+sandbox: workspace-write [workdir, /tmp, $TMPDIR]
+reasoning effort: medium
+reasoning summaries: auto
+session id: 019cba08-f597-7d33-96e6-ef15b0fc799d
+--------
+user
+You are an expert software engineer. Your mission is to implement a specific task from a PRD inside the current repository.
+
+## Current Task
+
+**Task ID**: T5
+**Title**: Add block collapse and drag reorder
+**Description**: Allow blocks to collapse to title-only view for overview mode and support drag-and-drop reordering. Persist updated ordering and collapse state in document state.
+
+## All Tasks (for context)
+
+- [T1/complete] ✅ — Initialize React TypeScript app foundation (deps: —)
+- [T2/complete] ✅ — Define document block and action models (deps: T1)
+- [T3/complete] ✅ — Build block list editing workflow (deps: T2)
+- [T4/complete] ✅ — Integrate Markdown editor with preview toggle (deps: T3)
+- [T5/pending] ⏳ — Add block collapse and drag reorder (deps: T3, T4)
+- [T6/pending] ⏳ — Implement between-block AI action trigger UX (deps: T5)
+- [T7/pending] ⏳ — Build suggestion panel and output lifecycle (deps: T6)
+- [T8/pending] ⏳ — Implement BYO API key provider settings (deps: T1)
+- [T9/pending] ⏳ — Wire AI execution and scope-aware prompting (deps: T7, T8)
+- [T10/pending] ⏳ — Ship predefined V1 AI action catalog (deps: T9)
+- [T11/pending] ⏳ — Add local document storage and autosave (deps: T2, T5)
+- [T12/pending] ⏳ — Implement clean Markdown export pipeline (deps: T4, T10, T11)
+
+
+## PRD
+
+# SpecComposer — Product Requirements Document
+
+**Version:** 0.1 (Draft)
+**Status:** In Progress
+**Last Updated:** 2026-02-27
+
+---
+
+## 1. Overview
+
+### 1.1 Problem Statement
+
+Writing business specifications and functional requirements is hard. The process is non-linear, inconsistent, and prone to gaps. Existing tools either treat the document as one flat blob of text (Google Docs, Notion) or require heavy tooling overhead (Jira, Confluence). There is no tool that treats a spec document as a set of **discrete, refineable units** that an AI can act on intelligently.
+
+### 1.2 Vision
+
+SpecComposer is an AI-assisted Markdown editor modeled after Jupyter Notebooks — but for structured prose. Each "block" is a self-contained section of a requirements document. Between blocks, users can invoke AI actions to expand, critique, clean up, or validate the content above. The AI is a collaborator, not an autocomplete.
+
+### 1.3 Target Audience
+
+- Software product managers writing functional/non-functional requirements
+- Technical leads translating business needs into structured specs
+- Founders and small teams drafting MVPs without a formal PM structure
+- Technical writers maintaining living specification documents
+
+---
+
+## 2. Core Concepts
+
+### 2.1 The Block
+
+A **Block** is the fundamental unit of SpecComposer. It maps roughly to a section of a Markdown document — a heading followed by its associated content (paragraphs, bullet lists, numbered lists, etc.).
+
+**Key properties:**
+- Has a **title** (typically a Markdown `##` or `###` heading)
+- Contains **freeform Markdown** content: prose, bullet lists, numbered lists, tables
+- Is **independently addressable** by AI actions
+- Has no schema — content type is inferred by the AI at action time
+- Is **portable**: blocks can be pasted in from external Markdown or started fresh
+
+**What a block is NOT:**
+- A code cell (no execution)
+- A database row (no enforced schema)
+- A form (no fixed fields)
+
+### 2.2 The AI Action
+
+An **AI Action** is an operation the user invokes between or on a block. Actions produce output that appears **below the block** as a suggestion panel. The user reviews the output and manually merges what they want into the block.
+
+**Action scope:**
+- **Block-scoped:** AI only sees the content of the target block
+- **Document-scoped:** AI sees all blocks in the current file as context
+
+**Action output behavior:**
+- Output appears in a collapsible suggestion panel beneath the block
+- Output is **never auto-applied** — user must explicitly copy/merge content into the block
+- Output panel can be dismissed without affecting the block
+- Multiple action outputs can coexist below a block simultaneously
+
+### 2.3 The Document
+
+A SpecComposer document is a sequence of blocks. It maps 1:1 to a standard Markdown file on export.
+
+**Export behavior:**
+- All AI action outputs and suggestion panels are stripped
+- Block titles and content are serialized as plain Markdown
+- The output is a clean, portable `.md` file
+
+---
+
+## 3. Features
+
+### 3.1 Block Editor
+
+- Blocks are rendered in a vertical list, top to bottom
+- Each block has:
+  - An editable title field
+  - A Markdown editor body (with live preview toggle)
+  - An AI action toolbar that appears between blocks
+- Blocks can be reordered via drag-and-drop
+- Blocks can be added, deleted, duplicated
+- Blocks can be collapsed to title-only view for document overview
+
+### 3.2 Predefined AI Actions (V1 Set)
+
+These are the core built-in actions. All are available in block scope by default; document scope is an explicit opt-in toggle per action.
+
+#### `Gap Hunter`
+- **What it does:** Identifies missing edge cases, unstated assumptions, and uncovered scenarios in a block
+- **Best for:** Functional requirement lists
+- **Example output:** "This block defines the happy path for user login but does not address: rate limiting, account lockout, SSO/OAuth flows, or session expiry behavior."
+- **Scope:** Block (with optional Document toggle to cross-reference other blocks)
+
+#### `Ambiguity Destroyer`
+- **What it does:** Finds vague or unmeasurable language and suggests concrete, specific alternatives
+- **Best for:** Non-functional requirements ("the system should be fast")
+- **Example output:** "'Fast' is undefined. Consider: p95 API response time < 200ms, page LCP < 2.5s (Core Web Vitals), or support 5,000 concurrent users at peak load."
+- **Scope:** Block
+
+#### `Consistency Check`
+- **What it does:** Reviews the current block for internal contradictions or conflicting statements
+- **Best for:** Any requirements block after a round of editing
+- **Example output:** "Requirement 3 states the system must support offline mode. Requirement 7 states all data must sync in real-time. These conflict — clarify when real-time sync is required vs. when offline is acceptable."
+- **Scope:** Block or Document
+
+#### `Scenario Expander`
+- **What it does:** Takes a list of features or requirements and generates corresponding user stories or Gherkin-style acceptance criteria
+- **Best for:** Feature blocks that need test coverage framing
+- **Example output:** Given/When/Then scenarios for each listed requirement
+- **Scope:** Block
+
+#### `Stakeholder Review`
+- **What it does:** Critiques the document from a specified stakeholder perspective
+- **Personas available:** Developer, Product Manager, Security Engineer, UX Designer, Legal/Compliance
+- **Best for:** Document-level sanity check before sharing externally
+- **Example output:** "From a Security Engineer's perspective: there is no mention of authentication token expiry, data encryption at rest, or GDPR compliance requirements."
+- **Scope:** Document only
+
+#### `Spell & Style Correction`
+- **What it does:** Grammar, spelling, and professional tone cleanup. No structural changes.
+- **Scope:** Block
+
+### 3.3 User-Defined Actions
+
+Users can define custom AI actions stored at the application level (global) or per-document (local, saved in document frontmatter).
+
+**Each custom action defines:**
+- A **name** (displayed in the action menu)
+- A **prompt template** (supports `{{block_content}}` and `{{document_content}}` variables)
+- A **scope** (block or document)
+- An optional **description**
+
+**Example custom action:**
+```
+Name: "Check Against Stripe API Constraints"
+Prompt: "Review the following requirements block and identify any constraints or limitations imposed by the Stripe API that might affect implementation:\n\n{{block_content}}"
+Scope: Block
+```
+
+### 3.4 Document Management
+
+- Documents are stored as `.md` files locally (browser LocalStorage for V1, file system for V2)
+- Document list/sidebar for navigating multiple specs
+- Autosave on every edit
+- Export to clean Markdown (all AI metadata stripped)
+- Import from existing Markdown (splits on heading levels into blocks)
+
+---
+
+## 4. UX & Interaction Design
+
+### 4.1 Core Interaction Loop
+
+```
+1. User creates a block (or pastes in existing Markdown)
+2. User writes/edits content in block editor
+3. User clicks AI action button between blocks
+4. AI action runs, suggestion panel appears below block
+5. User reads output, manually copies/rewrites block content
+6. User dismisses suggestion panel
+7. Repeat
+```
+
+### 4.2 Action Trigger UX
+
+- A subtle `+ AI` button appears between blocks on hover
+- Clicking it opens a dropdown with all available actions
+- Document-scoped actions are visually distinguished (e.g., a globe icon)
+- Running an action shows a loading state in the suggestion panel
+- Completed output is collapsible/expandable
+
+### 4.3 Suggestion Panel
+
+- Appears inline below the source block
+- Styled differently from block content (distinct background/border)
+- Has a copy-all button and a dismiss button
+- Does NOT modify the block automatically
+
+---
+
+## 5. Technical Architecture (High-Level)
+
+### 5.1 Frontend
+
+- **Framework:** React (with TypeScript) — chosen for ecosystem maturity and component model
+- **Editor:** ProseMirror or CodeMirror 6 for the Markdown editor (both support custom block structures)
+- **Styling:** Tailwind CSS
+- **State management:** Zustand or Jotai (lightweight, no Redux overhead for V1)
+
+### 5.2 AI Integration
+
+- **V1:** BYO API key (OpenAI GPT-4o or Anthropic Claude) — no hosted backend required
+- API key stored in browser LocalStorage (user-managed)
+- All LLM calls made client-side to provider API directly
+- Prompt templates are built and dispatched in the frontend
+
+### 5.3 Data Storage
+
+- **V1:** LocalStorage / IndexedDB for document persistence (local-first, no login required)
+- **V2:** Optional backend (Node.js + SQLite or Supabase) for sync and collaboration
+
+### 5.4 Export
+
+- Markdown serialization strips all non-content metadata from blocks
+- Output is a valid, clean `.md` file compatible with any Markdown renderer
+
+---
+
+## 6. Out of Scope (V1)
+
+- Real-time collaboration / multiplayer
+- Code cell execution
+- Version history / git integration (planned for V2)
+- Mobile support
+- Native desktop app (Electron/Tauri)
+- Built-in AI model (no hosted inference in V1)
+
+---
+
+## 7. Success Metrics
+
+- User can create a multi-block spec document and export clean Markdown in < 5 minutes
+- AI actions return contextually relevant output for requirements blocks > 80% of user satisfaction rating
+- Custom actions are used by > 30% of active users (indicating the preset actions leave gaps)
+- Document import from existing Markdown works without data loss
+
+---
+
+## 8. Open Questions
+
+1. **Block isolation vs. document awareness:** Should "Gap Hunter" automatically cross-reference other blocks, or is that a separate explicit action? (Recommendation: explicit for V1 — keep UX simple.)
+2. **Output merge UX:** Is copy-paste sufficient, or do we need click-to-insert buttons per suggestion item?
+3. **Custom prompt storage:** Per-document frontmatter vs. global app settings?
+4. **Stack answered:** React + BYO key + LocalStorage for V1.
+
+---
+
+## 9. Milestones
+
+| Phase | Scope | Target |
+|---|---|---|
+| V0 | Block editor with Markdown, no AI | MVP shell |
+| V1 | Predefined AI actions, BYO key, export | Public open source release |
+| V2 | Custom actions, document import, file system storage | Feature complete |
+| V3 | Collaboration, version history | Growth phase |
+
+
+## Progress Log
+
+## 2026-03-04 19:58:31 UTC
+
+**Iteration 3 — Task T2 complete**
+
+All models defined in `src/features/editor/model/documentModels.ts` as per the PRD.
+Added a missing test for `setBlockCollapsed` in `src/features/editor/model/documentModels.test.ts`.
+All tests are passing.
+## 2026-03-04 17:58:20 UTC
+
+**Task T2 complete** — Define document block and action models
+
+(iteration 3)
+
+## 2026-03-04 17:59:58 UTC
+
+**Task T2 complete** — Define document block and action models
+
+(iteration 1)
+
+## 2026-03-04 18:01:55 UTC
+
+**Task T3 complete** — Build block list editing workflow
+
+(iteration 4)
+
+## 2026-03-04 18:02:45 UTC
+
+**Task T3 complete** — Build block list editing workflow
+
+(iteration 2)
+
+## 2026-03-04 18:06:27 UTC
+
+**Task T4 complete** — Integrate Markdown editor with preview toggle
+
+(iteration 5)
+
+## 2026-03-04 18:07:54 UTC
+
+**Task T4 complete** — Integrate Markdown editor with preview toggle
+
+(iteration 3)
+
+
+## Instructions
+
+1. Implement **"Add block collapse and drag reorder"** as described above.
+2. Write clean, production-quality code — handle errors, add comments where helpful.
+3. If a test suite exists (cargo test, npm test, pytest, etc.) run it and fix any failures.
+4. When the task is **fully and completely done**, output this token on its own line:
+
+   <promise>COMPLETE</promise>
+
+5. If you cannot finish in this iteration, do as much as possible and explain what still remains — do NOT output the completion token.
+
+Only output `<promise>COMPLETE</promise>` when you are genuinely confident the task is done.
+
+mcp startup: no servers
+
+thinking
+**Preparing to inspect repo**
+codex
+I’m implementing T5 now: add block collapse UI/behavior plus drag-and-drop reordering, and persist both in document state. I’ll first inspect the existing editor model/components and tests, then patch state/actions/UI and run the full test suite.
+exec
+/usr/bin/zsh -lc 'ls -la' in /home/jackson/openclaw/SpecComposerexec
+/usr/bin/zsh -lc 'rg --files' in /home/jackson/openclaw/SpecComposer succeeded in 50ms:
+total 220
+drwxr-xr-x 1 jackson jackson    360 Mar  4 20:07 .
+drwxr-xr-x 1 jackson jackson   1078 Mar  4 19:43 ..
+drwxr-xr-x 1 jackson jackson    160 Mar  4 20:07 .git
+-rw-r--r-- 1 jackson jackson    114 Mar  4 19:48 .gitignore
+drwxr-xr-x 1 jackson jackson     58 Mar  4 20:07 .ralph
+-rw-r--r-- 1 jackson jackson  10219 Mar  4 19:43 PRD.md
+-rw-r--r-- 1 jackson jackson    419 Mar  4 19:45 README.md
+drwxr-xr-x 1 jackson jackson     32 Mar  4 20:02 dist
+-rw-r--r-- 1 jackson jackson    448 Mar  4 19:44 index.html
+drwxr-xr-x 1 jackson jackson   4136 Mar  4 20:02 node_modules
+-rw-r--r-- 1 jackson jackson 174608 Mar  4 19:58 package-lock.json
+-rw-r--r-- 1 jackson jackson    897 Mar  4 19:48 package.json
+-rw-r--r-- 1 jackson jackson     83 Mar  4 19:44 postcss.config.cjs
+drwxr-xr-x 1 jackson jackson      0 Mar  4 19:44 public
+drwxr-xr-x 1 jackson jackson     96 Mar  4 20:02 src
+-rw-r--r-- 1 jackson jackson    530 Mar  4 19:44 tailwind.config.ts
+-rw-r--r-- 1 jackson jackson    566 Mar  4 19:44 tsconfig.json
+-rw-r--r-- 1 jackson jackson    210 Mar  4 19:44 tsconfig.node.json
+-rw-r--r-- 1 jackson jackson    136 Mar  4 19:44 vite.config.ts
+exec
+/usr/bin/zsh -lc 'rg -n "collapsed|collapse|reorder|drag|block" src' in /home/jackson/openclaw/SpecComposer succeeded in 51ms:
+package-lock.json
+PRD.md
+README.md
+tailwind.config.ts
+postcss.config.cjs
+vite.config.ts
+tsconfig.node.json
+tsconfig.json
+index.html
+package.json
+src/main.tsx
+src/styles.css
+src/vite-env.d.ts
+src/shared/lib/cn.ts
+src/shared/ui/index.ts
+src/shared/ui/TextArea.tsx
+src/shared/ui/Input.tsx
+src/features/editor/components/MarkdownEditor.test.tsx
+src/shared/ui/Card.tsx
+src/features/editor/components/MarkdownEditor.tsx
+ succeeded in 51ms:
+src/styles.css:70:  border-collapse: collapse;
+src/styles.css:185:  border-collapse: collapse;
+src/features/editor/components/MarkdownEditor.test.tsx:11:    render(<MarkdownEditor blockLabel="Block 1" markdown="- item" onChange={vi.fn()} />);
+src/features/editor/components/MarkdownEditor.test.tsx:24:    render(<MarkdownEditor blockLabel="Block 2" markdown="" onChange={onChange} />);
+src/features/editor/components/MarkdownEditor.tsx:10:  blockLabel: string;
+src/features/editor/components/MarkdownEditor.tsx:15:export function MarkdownEditor({ blockLabel, markdown, onChange }: MarkdownEditorProps): JSX.Element {
+src/features/editor/components/MarkdownEditor.tsx:25:          aria-label={`${blockLabel} edit mode`}
+src/features/editor/components/MarkdownEditor.tsx:33:          aria-label={`${blockLabel} preview mode`}
+src/features/editor/components/MarkdownEditor.tsx:41:        <div aria-label={`${blockLabel} markdown preview`} className="min-h-40 rounded-lg border border-zinc-200 bg-white px-3 py-2 text-sm text-zinc-900">
+src/features/editor/components/MarkdownEditor.tsx:46:          aria-label={`${blockLabel} markdown`}
+src/features/editor/components/MarkdownEditor.tsx:48:          placeholder="Write block markdown here..."
+src/features/editor/ui/MarkdownPreview.tsx:15:  const blocks: string[] = [];
+src/features/editor/ui/MarkdownPreview.tsx:28:    blocks.push(`<p>${content}</p>`);
+src/features/editor/ui/MarkdownPreview.tsx:37:    blocks.push(`</${openListType}>`);
+src/features/editor/ui/MarkdownPreview.tsx:43:    blocks.push(`<pre><code${languageClass}>${escapeHtml(codeFenceLines.join("\n"))}</code></pre>`);
+src/features/editor/ui/MarkdownPreview.tsx:83:      blocks.push(`<h${headingLevel}>${headingContent}</h${headingLevel}>`);
+src/features/editor/ui/MarkdownPreview.tsx:108:      blocks.push(`<table><thead><tr>${headerHtml}</tr></thead>${bodyHtml}</table>`);
+src/features/editor/ui/MarkdownPreview.tsx:121:        blocks.push(`<${listType}>`);
+src/features/editor/ui/MarkdownPreview.tsx:125:      blocks.push(`<li>${renderInlineMarkdown(listText)}</li>`);
+src/features/editor/ui/MarkdownPreview.tsx:140:  return blocks.join("");
+codex
+I found the model/store already has `isCollapsed` and `moveBlockToIndex` support, so the main gap is likely UI wiring for collapse and drag-and-drop. I’m reading the editor page and related tests next, then I’ll implement the interaction layer and coverage.
+exec
+/usr/bin/zsh -lc "sed -n '1,260p' src/features/editor/pages/EditorHomePage.tsx" in /home/jackson/openclaw/SpecComposerexec
+/usr/bin/zsh -lc "sed -n '1,260p' src/features/editor/model/editorStore.ts" in /home/jackson/openclaw/SpecComposer succeeded in 50ms:
+import { useEffect, useState, type DragEvent } from "react";
+
+import { Card } from "../../../shared/ui/Card";
+import { Button } from "../../../shared/ui/Button";
+import { Input } from "../../../shared/ui/Input";
+import { useEditorStore } from "../model";
+import { MarkdownEditor } from "../components/MarkdownEditor";
+
+export function EditorHomePage(): JSX.Element {
+  const document = useEditorStore((state) => state.document);
+  const lastError = useEditorStore((state) => state.lastError);
+  const updateBlockTitle = useEditorStore((state) => state.updateBlockTitle);
+  const updateBlockMarkdown = useEditorStore((state) => state.updateBlockMarkdown);
+  const addBlock = useEditorStore((state) => state.addBlock);
+  const duplicateBlock = useEditorStore((state) => state.duplicateBlock);
+  const deleteBlock = useEditorStore((state) => state.deleteBlock);
+  const moveBlockUp = useEditorStore((state) => state.moveBlockUp);
+  const moveBlockDown = useEditorStore((state) => state.moveBlockDown);
+  const moveBlockToIndex = useEditorStore((state) => state.moveBlockToIndex);
+  const setBlockCollapsed = useEditorStore((state) => state.setBlockCollapsed);
+exec
+/usr/bin/zsh -lc "sed -n '1,280p' src/features/editor/model/documentModels.ts" in /home/jackson/openclaw/SpecComposer succeeded in 50ms:
+import { create } from "zustand";
+
+import {
+  appendBlock,
+  createBlock,
+  createDocument,
+  duplicateBlockById,
+  insertBlockAt,
+  moveBlockDownById,
+  moveBlockToIndexById,
+  moveBlockUpById,
+  removeBlockById,
+  setBlockCollapsed,
+  updateBlockMarkdown,
+  updateBlockTitle,
+  type BlockModel,
+  type DocumentModel,
+} from "./documentModels";
+
+type EditorState = {
+exec
+/usr/bin/zsh -lc "sed -n '1,260p' src/features/editor/model/editorStore.test.ts" in /home/jackson/openclaw/SpecComposer succeeded in 51ms:
+export const ACTION_SCOPES = ["block", "document"] as const;
+
+export type ActionScope = (typeof ACTION_SCOPES)[number];
+
+export const ACTION_TYPES = ["predefined", "custom"] as const;
+
+export type ActionType = (typeof ACTION_TYPES)[number];
+
+export const SUGGESTION_STATUSES = ["loading", "ready", "error", "dismissed"] as const;
+
+export type SuggestionStatus = (typeof SUGGESTION_STATUSES)[number];
+
+export interface BlockSnapshot {
+  id: string;
+  title: string;
+  markdown: string;
+  order: number;
+}
+
+export interface BlockModel {
+ succeeded in 50ms:
+import { beforeEach, describe, expect, it } from "vitest";
+
+import { createBlock, createDocument } from "./documentModels";
+import { useEditorStore } from "./editorStore";
+
+function resetEditorStore(): void {
+  useEditorStore.setState({
+    document: createDocument({
+      title: "Untitled Spec",
+      blocks: [createBlock({ id: "intro", order: 0, title: "Introduction" })],
+    }),
+    lastError: undefined,
+  });
+}
+
+describe("editorStore", () => {
+  beforeEach(() => {
+    resetEditorStore();
+  });
+
+
+thinking
+**Assessing drag reorder and collapse UI**
+codex
+I confirmed most model/store primitives already exist, so I’m tightening T5 by making the collapse behavior truly title-focused and validating drag reorder/collapse through component tests so the feature is fully enforced end-to-end.
+exec
+/usr/bin/zsh -lc 'cat package.json' in /home/jackson/openclaw/SpecComposerexec
+/usr/bin/zsh -lc "sed -n '1,260p' src/shared/ui/Button.tsx" in /home/jackson/openclaw/SpecComposerexec
+/usr/bin/zsh -lc "sed -n '1,260p' src/shared/ui/Card.tsx" in /home/jackson/openclaw/SpecComposerexec
+/usr/bin/zsh -lc "sed -n '1,240p' src/shared/ui/Input.tsx" in /home/jackson/openclaw/SpecComposer succeeded in 51ms:
+{
+  "name": "spec-composer",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc -b && vite build",
+    "preview": "vite preview",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run --passWithNoTests"
+  },
+  "dependencies": {
+    "clsx": "^2.1.1",
+    "react": "^18.3.1",
+    "react-dom": "^18.3.1",
+    "react-router-dom": "^6.30.1",
+    "tailwind-merge": "^2.5.5",
+    "zustand": "^5.0.6"
+  },
+ succeeded in 51ms:
+import type { ButtonHTMLAttributes } from "react";
+
+import { cn } from "../lib/cn";
+
+type ButtonVariant = "primary" | "secondary" | "ghost";
+
+type ButtonProps = ButtonHTMLAttributes<HTMLButtonElement> & {
+  variant?: ButtonVariant;
+};
+
+const stylesByVariant: Record<ButtonVariant, string> = {
+  primary: "bg-accent text-white hover:bg-teal-800 focus-visible:ring-accent",
+  secondary: "bg-zinc-100 text-zinc-900 hover:bg-zinc-200 focus-visible:ring-zinc-500",
+  ghost: "bg-transparent text-zinc-700 hover:bg-zinc-100 focus-visible:ring-zinc-500",
+};
+
+export function Button({ className, variant = "primary", type = "button", ...props }: ButtonProps): JSX.Element {
+  return (
+    <button
+      className={cn(
+ succeeded in 51ms:
+import type { PropsWithChildren } from "react";
+
+import { cn } from "../lib/cn";
+
+type CardProps = PropsWithChildren<{
+  title: string;
+  description?: string;
+  className?: string;
+}>;
+
+export function Card({ children, title, description, className }: CardProps): JSX.Element {
+  return (
+    <section className={cn("rounded-xl border border-zinc-200 bg-zinc-50/60 p-4", className)}>
+      <header className="mb-4">
+        <h3 className="text-base font-semibold text-ink">{title}</h3>
+        {description ? <p className="mt-1 text-sm text-zinc-600">{description}</p> : null}
+      </header>
+      {children}
+    </section>
+  );
+ succeeded in 50ms:
+import type { InputHTMLAttributes } from "react";
+
+import { cn } from "../lib/cn";
+
+export function Input({ className, ...props }: InputHTMLAttributes<HTMLInputElement>): JSX.Element {
+  return (
+    <input
+      className={cn(
+        "w-full rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm text-zinc-900 shadow-sm outline-none placeholder:text-zinc-400 focus:border-accent focus:ring-2 focus:ring-accent/20",
+        className,
+      )}
+      {...props}
+    />
+  );
+}
+
+thinking
+**Checking test setup configuration**
+exec
+/usr/bin/zsh -lc 'cat vite.config.ts' in /home/jackson/openclaw/SpecComposerexec
+/usr/bin/zsh -lc 'rg -n "jest-dom|setup" src *.ts *.tsx' in /home/jackson/openclaw/SpecComposerexec
+/usr/bin/zsh -lc "sed -n '1,240p' src/main.tsx" in /home/jackson/openclaw/SpecComposer succeeded in 51ms:
+import { defineConfig } from "vite";
+import react from "@vitejs/plugin-react";
+
+export default defineConfig({
+  plugins: [react()],
+});
+ exited 1 in 50ms:
+zsh:1: no matches found: *.tsx
+ succeeded in 50ms:
+import React from "react";
+import ReactDOM from "react-dom/client";
+
+import { AppRouter } from "./app/router/AppRouter";
+import "./styles.css";
+
+ReactDOM.createRoot(document.getElementById("root")!).render(
+  <React.StrictMode>
+    <AppRouter />
+  </React.StrictMode>,
+);
+
+thinking
+**Adjusting search scope to src**
+codex
+I hit a shell glob issue while checking test setup; I’m re-running with explicit paths and then I’ll add focused page-level tests for collapse and drag reorder behavior.
+exec
+/usr/bin/zsh -lc 'rg -n "jest-dom|setup|@testing-library" src' in /home/jackson/openclaw/SpecComposer succeeded in 51ms:
+src/features/editor/components/MarkdownEditor.test.tsx:3:import "@testing-library/jest-dom/vitest";
+src/features/editor/components/MarkdownEditor.test.tsx:4:import { fireEvent, render, screen } from "@testing-library/react";
+
+thinking
+**Planning test additions and imports**
+exec
+/usr/bin/zsh -lc "sed -n '1,260p' src/features/editor/components/MarkdownEditor.test.tsx" in /home/jackson/openclaw/SpecComposer succeeded in 51ms:
+/** @vitest-environment jsdom */
+
+import "@testing-library/jest-dom/vitest";
+import { fireEvent, render, screen } from "@testing-library/react";
+import { describe, expect, it, vi } from "vitest";
+
+import { MarkdownEditor } from "./MarkdownEditor";
+
+describe("MarkdownEditor", () => {
+  it("toggles between edit and preview modes", () => {
+    render(<MarkdownEditor blockLabel="Block 1" markdown="- item" onChange={vi.fn()} />);
+
+    expect(screen.getByLabelText("Block 1 markdown")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Block 1 preview mode" }));
+
+    expect(screen.queryByLabelText("Block 1 markdown")).not.toBeInTheDocument();
+    expect(screen.getByLabelText("Block 1 markdown preview")).toBeInTheDocument();
+    expect(screen.getByText("item")).toBeInTheDocument();
+  });
+
+thinking
+**Refining collapse UI and DnD tests**
+exec
+/usr/bin/zsh -lc 'cat src/features/editor/model/index.ts' in /home/jackson/openclaw/SpecComposer succeeded in 51ms:
+export * from "./documentModels";
+export * from "./editorStore";
+
+thinking
+**Designing drag-and-drop tests**
+codex
+I’m about to edit the editor page to make collapsed cards render as a compact title-only row and to harden the drag/drop handlers (including no-op/self-drop handling). After that I’ll add integration-style tests around these behaviors.
+file update
+M /home/jackson/openclaw/SpecComposer/src/features/editor/pages/EditorHomePage.tsx
+@@ -39,2 +39,3 @@
+ 
++    // Some browsers/tests can lose the payload during drag operations, so we keep a local fallback.
+     const draggedId = event.dataTransfer.getData("text/plain") || draggedBlockId;
+@@ -46,2 +47,9 @@
+ 
++    const targetBlock = document.blocks[targetIndex];
++    if (!targetBlock || targetBlock.id === draggedId) {
++      setDraggedBlockId(null);
++      setDropTargetBlockId(null);
++      return;
++    }
++
+     moveBlockToIndex(draggedId, targetIndex);
+@@ -176,3 +184,8 @@
+     >
+-      <div className="space-y-3" onDragOver={(event) => onDragOver(event, blockId)} onDrop={(event) => onDrop(event, order)}>
++      <div
++        aria-label={`Block ${order + 1} container`}
++        className="space-y-3"
++        onDragOver={(event) => onDragOver(event, blockId)}
++        onDrop={(event) => onDrop(event, order)}
++      >
+         <div className="flex items-center justify-end gap-2">
+@@ -192,16 +205,22 @@
+         </div>
+-        <Input
+-          aria-label={`Block ${order + 1} title`}
+-          placeholder="Block title (e.g. Functional Requirements)"
+-          value={titleDraft}
+-          onChange={(event) => setTitleDraft(event.target.value)}
+-          onBlur={() => onTitleCommit(blockId, titleDraft)}
+-          onKeyDown={(event) => {
+-            if (event.key === "Enter") {
+-              event.preventDefault();
+-              onTitleCommit(blockId, titleDraft);
+-              event.currentTarget.blur();
+-            }
+-          }}
+-        />
++
++        {isCollapsed ? (
++          <p className="rounded-lg border border-zinc-200 bg-zinc-50 px-3 py-2 text-sm font-medium text-zinc-800">{title}</p>
++        ) : (
++          <Input
++            aria-label={`Block ${order + 1} title`}
++            placeholder="Block title (e.g. Functional Requirements)"
++            value={titleDraft}
++            onChange={(event) => setTitleDraft(event.target.value)}
++            onBlur={() => onTitleCommit(blockId, titleDraft)}
++            onKeyDown={(event) => {
++              if (event.key === "Enter") {
++                event.preventDefault();
++                onTitleCommit(blockId, titleDraft);
++                event.currentTarget.blur();
++              }
++            }}
++          />
++        )}
++
+         {isCollapsed ? null : (
+apply_patch(auto_approved=true) exited 0 in 5ms:
+Success. Updated the following files:
+M src/features/editor/pages/EditorHomePage.tsx
+file update:
+diff --git a/src/features/editor/pages/EditorHomePage.tsx b/src/features/editor/pages/EditorHomePage.tsx
+index 2601f4f4c08e993ee88ee9ba5c57861fec081b3a..c5f0d8509ec57fb38705faa48ca87e2d08558158
+--- a/src/features/editor/pages/EditorHomePage.tsx
++++ b/src/features/editor/pages/EditorHomePage.tsx
+@@ -37,6 +37,7 @@
+   const handleDrop = (event: DragEvent<HTMLElement>, targetIndex: number): void => {
+     event.preventDefault();
+ 
++    // Some browsers/tests can lose the payload during drag operations, so we keep a local fallback.
+     const draggedId = event.dataTransfer.getData("text/plain") || draggedBlockId;
+ 
+     if (!draggedId) {
+@@ -44,6 +45,13 @@
+       return;
+     }
+ 
++    const targetBlock = document.blocks[targetIndex];
++    if (!targetBlock || targetBlock.id === draggedId) {
++      setDraggedBlockId(null);
++      setDropTargetBlockId(null);
++      return;
++    }
++
+     moveBlockToIndex(draggedId, targetIndex);
+     setDraggedBlockId(null);
+     setDropTargetBlockId(null);
+@@ -174,7 +182,12 @@
+       title={`Block ${order + 1}`}
+       className={`bg-white transition-shadow ${isDragActive ? "ring-2 ring-accent/40" : ""}`}
+     >
+-      <div className="space-y-3" onDragOver={(event) => onDragOver(event, blockId)} onDrop={(event) => onDrop(event, order)}>
++      <div
++        aria-label={`Block ${order + 1} container`}
++        className="space-y-3"
++        onDragOver={(event) => onDragOver(event, blockId)}
++        onDrop={(event) => onDrop(event, order)}
++      >
+         <div className="flex items-center justify-end gap-2">
+           <Button
+             aria-label={`Drag block ${order + 1} to reorder`}
+@@ -190,20 +203,26 @@
+             {isCollapsed ? "Expand" : "Collapse"}
+           </Button>
+         </div>
+-        <Input
+-          aria-label={`Block ${order + 1} title`}
+-          placeholder="Block title (e.g. Functional Requirements)"
+-          value={titleDraft}
+-          onChange={(event) => setTitleDraft(event.target.value)}
+-          onBlur={() => onTitleCommit(blockId, titleDraft)}
+-          onKeyDown={(event) => {
+-            if (event.key === "Enter") {
+-              event.preventDefault();
+-              onTitleCommit(blockId, titleDraft);
+-              event.currentTarget.blur();
+-            }
+-          }}
+-        />
++
++        {isCollapsed ? (
++          <p className="rounded-lg border border-zinc-200 bg-zinc-50 px-3 py-2 text-sm font-medium text-zinc-800">{title}</p>
++        ) : (
++          <Input
++            aria-label={`Block ${order + 1} title`}
++            placeholder="Block title (e.g. Functional Requirements)"
++            value={titleDraft}
++            onChange={(event) => setTitleDraft(event.target.value)}
++            onBlur={() => onTitleCommit(blockId, titleDraft)}
++            onKeyDown={(event) => {
++              if (event.key === "Enter") {
++                event.preventDefault();
++                onTitleCommit(blockId, titleDraft);
++                event.currentTarget.blur();
++              }
++            }}
++          />
++        )}
++
+         {isCollapsed ? null : (
+           <MarkdownEditor
+             blockLabel={`Block ${order + 1}`}
+
+file update:
+diff --git a/src/features/editor/pages/EditorHomePage.tsx b/src/features/editor/pages/EditorHomePage.tsx
+index 2601f4f4c08e993ee88ee9ba5c57861fec081b3a..c5f0d8509ec57fb38705faa48ca87e2d08558158
+--- a/src/features/editor/pages/EditorHomePage.tsx
++++ b/src/features/editor/pages/EditorHomePage.tsx
+@@ -37,6 +37,7 @@
+   const handleDrop = (event: DragEvent<HTMLElement>, targetIndex: number): void => {
+     event.preventDefault();
+ 
++    // Some browsers/tests can lose the payload during drag operations, so we keep a local fallback.
+     const draggedId = event.dataTransfer.getData("text/plain") || draggedBlockId;
+ 
+     if (!draggedId) {
+@@ -44,6 +45,13 @@
+       return;
+     }
+ 
++    const targetBlock = document.blocks[targetIndex];
++    if (!targetBlock || targetBlock.id === draggedId) {
++      setDraggedBlockId(null);
++      setDropTargetBlockId(null);
++      return;
++    }
++
+     moveBlockToIndex(draggedId, targetIndex);
+     setDraggedBlockId(null);
+     setDropTargetBlockId(null);
+@@ -174,7 +182,12 @@
+       title={`Block ${order + 1}`}
+       className={`bg-white transition-shadow ${isDragActive ? "ring-2 ring-accent/40" : ""}`}
+     >
+-      <div className="space-y-3" onDragOver={(event) => onDragOver(event, blockId)} onDrop={(event) => onDrop(event, order)}>
++      <div
++        aria-label={`Block ${order + 1} container`}
++        className="space-y-3"
++        onDragOver={(event) => onDragOver(event, blockId)}
++        onDrop={(event) => onDrop(event, order)}
++      >
+         <div className="flex items-center justify-end gap-2">
+           <Button
+             aria-label={`Drag block ${order + 1} to reorder`}
+@@ -190,20 +203,26 @@
+             {isCollapsed ? "Expand" : "Collapse"}
+           </Button>
+         </div>
+-        <Input
+-          aria-label={`Block ${order + 1} title`}
+-          placeholder="Block title (e.g. Functional Requirements)"
+-          value={titleDraft}
+-          onChange={(event) => setTitleDraft(event.target.value)}
+-          onBlur={() => onTitleCommit(blockId, titleDraft)}
+-          onKeyDown={(event) => {
+-            if (event.key === "Enter") {
+-              event.preventDefault();
+-              onTitleCommit(blockId, titleDraft);
+-              event.currentTarget.blur();
+-            }
+-          }}
+-        />
++
++        {isCollapsed ? (
++          <p className="rounded-lg border border-zinc-200 bg-zinc-50 px-3 py-2 text-sm font-medium text-zinc-800">{title}</p>
++        ) : (
++          <Input
++            aria-label={`Block ${order + 1} title`}
++            placeholder="Block title (e.g. Functional Requirements)"
++            value={titleDraft}
++            onChange={(event) => setTitleDraft(event.target.value)}
++            onBlur={() => onTitleCommit(blockId, titleDraft)}
++            onKeyDown={(event) => {
++              if (event.key === "Enter") {
++                event.preventDefault();
++                onTitleCommit(blockId, titleDraft);
++                event.currentTarget.blur();
++              }
++            }}
++          />
++        )}
++
+         {isCollapsed ? null : (
+           <MarkdownEditor
+             blockLabel={`Block ${order + 1}`}
+
+
+thinking
+**Adding integration and store tests**
+codex
+I’ve patched the UI behavior; next I’m adding tests to prove collapse state and drag reorder are reflected in document state, then I’ll run the full test suite and fix anything failing.
+file update
+A /home/jackson/openclaw/SpecComposer/src/features/editor/pages/EditorHomePage.test.tsx
+/** @vitest-environment jsdom */
+
+import "@testing-library/jest-dom/vitest";
+import { fireEvent, render, screen } from "@testing-library/react";
+import { beforeEach, describe, expect, it } from "vitest";
+
+import { createBlock, createDocument } from "../model/documentModels";
+import { useEditorStore } from "../model/editorStore";
+import { EditorHomePage } from "./EditorHomePage";
+
+function resetEditorStore(): void {
+  useEditorStore.setState({
+    document: createDocument({
+      title: "Untitled Spec",
+      blocks: [
+        createBlock({ id: "intro", order: 0, title: "Introduction", markdown: "Top level overview" }),
+        createBlock({ id: "details", order: 1, title: "Details", markdown: "Detailed requirements" }),
+      ],
+    }),
+    lastError: undefined,
+  });
+}
+
+function createDataTransfer(): DataTransfer {
+  const values = new Map<string, string>();
+
+  return {
+    dropEffect: "move",
+    effectAllowed: "move",
+    files: [] as unknown as FileList,
+    items: [] as unknown as DataTransferItemList,
+    types: [],
+    clearData: (type?: string) => {
+      if (type) {
+        values.delete(type);
+        return;
+      }
+
+      values.clear();
+    },
+    getData: (type: string) => values.get(type) ?? "",
+    setData: (type: string, data: string) => {
+      values.set(type, data);
+    },
+    setDragImage: () => undefined,
+  } as DataTransfer;
+}
+
+describe("EditorHomePage", () => {
+  beforeEach(() => {
+    resetEditorStore();
+  });
+
+  it("collapses a block to title-only view and expands it back", () => {
+    render(<EditorHomePage />);
+
+    expect(screen.getByLabelText("Block 1 title")).toBeInTheDocument();
+    expect(screen.getByLabelText("Block 1 markdown")).toBeInTheDocument();
+
+    fireEvent.click(screen.getAllByRole("button", { name: "Collapse" })[0]!);
+
+    expect(screen.queryByLabelText("Block 1 title")).not.toBeInTheDocument();
+    expect(screen.queryByLabelText("Block 1 markdown")).not.toBeInTheDocument();
+    expect(screen.getByText("Introduction")).toBeInTheDocument();
+    expect(useEditorStore.getState().document.blocks[0]?.isCollapsed).toBe(true);
+
+    fireEvent.click(screen.getAllByRole("button", { name: "Expand" })[0]!);
+
+    expect(screen.getByLabelText("Block 1 title")).toBeInTheDocument();
+    expect(screen.getByLabelText("Block 1 markdown")).toBeInTheDocument();
+    expect(useEditorStore.getState().document.blocks[0]?.isCollapsed).toBe(false);
+  });
+
+  it("reorders blocks with drag and drop", () => {
+    render(<EditorHomePage />);
+
+    const dragHandle = screen.getByLabelText("Drag block 2 to reorder");
+    const targetContainer = screen.getByLabelText("Block 1 container");
+    const dataTransfer = createDataTransfer();
+
+    fireEvent.dragStart(dragHandle, { dataTransfer });
+    fireEvent.dragOver(targetContainer, { dataTransfer });
+    fireEvent.drop(targetContainer, { dataTransfer });
+    fireEvent.dragEnd(dragHandle, { dataTransfer });
+
+    const orderedBlockIds = useEditorStore.getState().document.blocks.map((block) => block.id);
+    expect(orderedBlockIds).toEqual(["details", "intro"]);
+    expect(useEditorStore.getState().document.blocks.map((block) => block.order)).toEqual([0, 1]);
+  });
+});
+apply_patch(auto_approved=true) exited 0 in 6ms:
+Success. Updated the following files:
+A src/features/editor/pages/EditorHomePage.test.tsx
+file update:
+diff --git a/src/features/editor/pages/EditorHomePage.test.tsx b/src/features/editor/pages/EditorHomePage.test.tsx
+new file mode 100644
+index 0000000000000000000000000000000000000000..0af89cb85bb57df9c4d58abe8bbc5f595945e5c6
+--- /dev/null
++++ b/src/features/editor/pages/EditorHomePage.test.tsx
+@@ -0,0 +1,90 @@
++/** @vitest-environment jsdom */
++
++import "@testing-library/jest-dom/vitest";
++import { fireEvent, render, screen } from "@testing-library/react";
++import { beforeEach, describe, expect, it } from "vitest";
++
++import { createBlock, createDocument } from "../model/documentModels";
++import { useEditorStore } from "../model/editorStore";
++import { EditorHomePage } from "./EditorHomePage";
++
++function resetEditorStore(): void {
++  useEditorStore.setState({
++    document: createDocument({
++      title: "Untitled Spec",
++      blocks: [
++        createBlock({ id: "intro", order: 0, title: "Introduction", markdown: "Top level overview" }),
++        createBlock({ id: "details", order: 1, title: "Details", markdown: "Detailed requirements" }),
++      ],
++    }),
++    lastError: undefined,
++  });
++}
++
++function createDataTransfer(): DataTransfer {
++  const values = new Map<string, string>();
++
++  return {
++    dropEffect: "move",
++    effectAllowed: "move",
++    files: [] as unknown as FileList,
++    items: [] as unknown as DataTransferItemList,
++    types: [],
++    clearData: (type?: string) => {
++      if (type) {
++        values.delete(type);
++        return;
++      }
++
++      values.clear();
++    },
++    getData: (type: string) => values.get(type) ?? "",
++    setData: (type: string, data: string) => {
++      values.set(type, data);
++    },
++    setDragImage: () => undefined,
++  } as DataTransfer;
++}
++
++describe("EditorHomePage", () => {
++  beforeEach(() => {
++    resetEditorStore();
++  });
++
++  it("collapses a block to title-only view and expands it back", () => {
++    render(<EditorHomePage />);
++
++    expect(screen.getByLabelText("Block 1 title")).toBeInTheDocument();
++    expect(screen.getByLabelText("Block 1 markdown")).toBeInTheDocument();
++
++    fireEvent.click(screen.getAllByRole("button", { name: "Collapse" })[0]!);
++
++    expect(screen.queryByLabelText("Block 1 title")).not.toBeInTheDocument();
++    expect(screen.queryByLabelText("Block 1 markdown")).not.toBeInTheDocument();
++    expect(screen.getByText("Introduction")).toBeInTheDocument();
++    expect(useEditorStore.getState().document.blocks[0]?.isCollapsed).toBe(true);
++
++    fireEvent.click(screen.getAllByRole("button", { name: "Expand" })[0]!);
++
++    expect(screen.getByLabelText("Block 1 title")).toBeInTheDocument();
++    expect(screen.getByLabelText("Block 1 markdown")).toBeInTheDocument();
++    expect(useEditorStore.getState().document.blocks[0]?.isCollapsed).toBe(false);
++  });
++
++  it("reorders blocks with drag and drop", () => {
++    render(<EditorHomePage />);
++
++    const dragHandle = screen.getByLabelText("Drag block 2 to reorder");
++    const targetContainer = screen.getByLabelText("Block 1 container");
++    const dataTransfer = createDataTransfer();
++
++    fireEvent.dragStart(dragHandle, { dataTransfer });
++    fireEvent.dragOver(targetContainer, { dataTransfer });
++    fireEvent.drop(targetContainer, { dataTransfer });
++    fireEvent.dragEnd(dragHandle, { dataTransfer });
++
++    const orderedBlockIds = useEditorStore.getState().document.blocks.map((block) => block.id);
++    expect(orderedBlockIds).toEqual(["details", "intro"]);
++    expect(useEditorStore.getState().document.blocks.map((block) => block.order)).toEqual([0, 1]);
++  });
++});
+diff --git a/src/features/editor/pages/EditorHomePage.tsx b/src/features/editor/pages/EditorHomePage.tsx
+index 2601f4f4c08e993ee88ee9ba5c57861fec081b3a..c5f0d8509ec57fb38705faa48ca87e2d08558158
+--- a/src/features/editor/pages/EditorHomePage.tsx
++++ b/src/features/editor/pages/EditorHomePage.tsx
+@@ -37,6 +37,7 @@
+   const handleDrop = (event: DragEvent<HTMLElement>, targetIndex: number): void => {
+     event.preventDefault();
+ 
++    // Some browsers/tests can lose the payload during drag operations, so we keep a local fallback.
+     const draggedId = event.dataTransfer.getData("text/plain") || draggedBlockId;
+ 
+     if (!draggedId) {
+@@ -44,6 +45,13 @@
+       return;
+     }
+ 
++    const targetBlock = document.blocks[targetIndex];
++    if (!targetBlock || targetBlock.id === draggedId) {
++      setDraggedBlockId(null);
++      setDropTargetBlockId(null);
++      return;
++    }
++
+     moveBlockToIndex(draggedId, targetIndex);
+     setDraggedBlockId(null);
+     setDropTargetBlockId(null);
+@@ -174,7 +182,12 @@
+       title={`Block ${order + 1}`}
+       className={`bg-white transition-shadow ${isDragActive ? "ring-2 ring-accent/40" : ""}`}
+     >
+-      <div className="space-y-3" onDragOver={(event) => onDragOver(event, blockId)} onDrop={(event) => onDrop(event, order)}>
++      <div
++        aria-label={`Block ${order + 1} container`}
++        className="space-y-3"
++        onDragOver={(event) => onDragOver(event, blockId)}
++        onDrop={(event) => onDrop(event, order)}
++      >
+         <div className="flex items-center justify-end gap-2">
+           <Button
+             aria-label={`Drag block ${order + 1} to reorder`}
+@@ -190,20 +203,26 @@
+             {isCollapsed ? "Expand" : "Collapse"}
+           </Button>
+         </div>
+-        <Input
+-          aria-label={`Block ${order + 1} title`}
+-          placeholder="Block title (e.g. Functional Requirements)"
+-          value={titleDraft}
+-          onChange={(event) => setTitleDraft(event.target.value)}
+-          onBlur={() => onTitleCommit(blockId, titleDraft)}
+-          onKeyDown={(event) => {
+-            if (event.key === "Enter") {
+-              event.preventDefault();
+-              onTitleCommit(blockId, titleDraft);
+-              event.currentTarget.blur();
+-            }
+-          }}
+-        />
++
++        {isCollapsed ? (
++          <p className="rounded-lg border border-zinc-200 bg-zinc-50 px-3 py-2 text-sm font-medium text-zinc-800">{title}</p>
++        ) : (
++          <Input
++            aria-label={`Block ${order + 1} title`}
++            placeholder="Block title (e.g. Functional Requirements)"
++            value={titleDraft}
++            onChange={(event) => setTitleDraft(event.target.value)}
++            onBlur={() => onTitleCommit(blockId, titleDraft)}
++            onKeyDown={(event) => {
++              if (event.key === "Enter") {
++                event.preventDefault();
++                onTitleCommit(blockId, titleDraft);
++                event.currentTarget.blur();
++              }
++            }}
++          />
++        )}
++
+         {isCollapsed ? null : (
+           <MarkdownEditor
+             blockLabel={`Block ${order + 1}`}
+
+file update:
+diff --git a/src/features/editor/pages/EditorHomePage.test.tsx b/src/features/editor/pages/EditorHomePage.test.tsx
+new file mode 100644
+index 0000000000000000000000000000000000000000..0af89cb85bb57df9c4d58abe8bbc5f595945e5c6
+--- /dev/null
++++ b/src/features/editor/pages/EditorHomePage.test.tsx
+@@ -0,0 +1,90 @@
++/** @vitest-environment jsdom */
++
++import "@testing-library/jest-dom/vitest";
++import { fireEvent, render, screen } from "@testing-library/react";
++import { beforeEach, describe, expect, it } from "vitest";
++
++import { createBlock, createDocument } from "../model/documentModels";
++import { useEditorStore } from "../model/editorStore";
++import { EditorHomePage } from "./EditorHomePage";
++
++function resetEditorStore(): void {
++  useEditorStore.setState({
++    document: createDocument({
++      title: "Untitled Spec",
++      blocks: [
++        createBlock({ id: "intro", order: 0, title: "Introduction", markdown: "Top level overview" }),
++        createBlock({ id: "details", order: 1, title: "Details", markdown: "Detailed requirements" }),
++      ],
++    }),
++    lastError: undefined,
++  });
++}
++
++function createDataTransfer(): DataTransfer {
++  const values = new Map<string, string>();
++
++  return {
++    dropEffect: "move",
++    effectAllowed: "move",
++    files: [] as unknown as FileList,
++    items: [] as unknown as DataTransferItemList,
++    types: [],
++    clearData: (type?: string) => {
++      if (type) {
++        values.delete(type);
++        return;
++      }
++
++      values.clear();
++    },
++    getData: (type: string) => values.get(type) ?? "",
++    setData: (type: string, data: string) => {
++      values.set(type, data);
++    },
++    setDragImage: () => undefined,
++  } as DataTransfer;
++}
++
++describe("EditorHomePage", () => {
++  beforeEach(() => {
++    resetEditorStore();
++  });
++
++  it("collapses a block to title-only view and expands it back", () => {
++    render(<EditorHomePage />);
++
++    expect(screen.getByLabelText("Block 1 title")).toBeInTheDocument();
++    expect(screen.getByLabelText("Block 1 markdown")).toBeInTheDocument();
++
++    fireEvent.click(screen.getAllByRole("button", { name: "Collapse" })[0]!);
++
++    expect(screen.queryByLabelText("Block 1 title")).not.toBeInTheDocument();
++    expect(screen.queryByLabelText("Block 1 markdown")).not.toBeInTheDocument();
++    expect(screen.getByText("Introduction")).toBeInTheDocument();
++    expect(useEditorStore.getState().document.blocks[0]?.isCollapsed).toBe(true);
++
++    fireEvent.click(screen.getAllByRole("button", { name: "Expand" })[0]!);
++
++    expect(screen.getByLabelText("Block 1 title")).toBeInTheDocument();
++    expect(screen.getByLabelText("Block 1 markdown")).toBeInTheDocument();
++    expect(useEditorStore.getState().document.blocks[0]?.isCollapsed).toBe(false);
++  });
++
++  it("reorders blocks with drag and drop", () => {
++    render(<EditorHomePage />);
++
++    const dragHandle = screen.getByLabelText("Drag block 2 to reorder");
++    const targetContainer = screen.getByLabelText("Block 1 container");
++    const dataTransfer = createDataTransfer();
++
++    fireEvent.dragStart(dragHandle, { dataTransfer });
++    fireEvent.dragOver(targetContainer, { dataTransfer });
++    fireEvent.drop(targetContainer, { dataTransfer });
++    fireEvent.dragEnd(dragHandle, { dataTransfer });
++
++    const orderedBlockIds = useEditorStore.getState().document.blocks.map((block) => block.id);
++    expect(orderedBlockIds).toEqual(["details", "intro"]);
++    expect(useEditorStore.getState().document.blocks.map((block) => block.order)).toEqual([0, 1]);
++  });
++});
+diff --git a/src/features/editor/pages/EditorHomePage.tsx b/src/features/editor/pages/EditorHomePage.tsx
+index 2601f4f4c08e993ee88ee9ba5c57861fec081b3a..c5f0d8509ec57fb38705faa48ca87e2d08558158
+--- a/src/features/editor/pages/EditorHomePage.tsx
++++ b/src/features/editor/pages/EditorHomePage.tsx
+@@ -37,6 +37,7 @@
+   const handleDrop = (event: DragEvent<HTMLElement>, targetIndex: number): void => {
+     event.preventDefault();
+ 
++    // Some browsers/tests can lose the payload during drag operations, so we keep a local fallback.
+     const draggedId = event.dataTransfer.getData("text/plain") || draggedBlockId;
+ 
+     if (!draggedId) {
+@@ -44,6 +45,13 @@
+       return;
+     }
+ 
++    const targetBlock = document.blocks[targetIndex];
++    if (!targetBlock || targetBlock.id === draggedId) {
++      setDraggedBlockId(null);
++      setDropTargetBlockId(null);
++      return;
++    }
++
+     moveBlockToIndex(draggedId, targetIndex);
+     setDraggedBlockId(null);
+     setDropTargetBlockId(null);
+@@ -174,7 +182,12 @@
+       title={`Block ${order + 1}`}
+       className={`bg-white transition-shadow ${isDragActive ? "ring-2 ring-accent/40" : ""}`}
+     >
+-      <div className="space-y-3" onDragOver={(event) => onDragOver(event, blockId)} onDrop={(event) => onDrop(event, order)}>
++      <div
++        aria-label={`Block ${order + 1} container`}
++        className="space-y-3"
++        onDragOver={(event) => onDragOver(event, blockId)}
++        onDrop={(event) => onDrop(event, order)}
++      >
+         <div className="flex items-center justify-end gap-2">
+           <Button
+             aria-label={`Drag block ${order + 1} to reorder`}
+@@ -190,20 +203,26 @@
+             {isCollapsed ? "Expand" : "Collapse"}
+           </Button>
+         </div>
+-        <Input
+-          aria-label={`Block ${order + 1} title`}
+-          placeholder="Block title (e.g. Functional Requirements)"
+-          value={titleDraft}
+-          onChange={(event) => setTitleDraft(event.target.value)}
+-          onBlur={() => onTitleCommit(blockId, titleDraft)}
+-          onKeyDown={(event) => {
+-            if (event.key === "Enter") {
+-              event.preventDefault();
+-              onTitleCommit(blockId, titleDraft);
+-              event.currentTarget.blur();
+-            }
+-          }}
+-        />
++
++        {isCollapsed ? (
++          <p className="rounded-lg border border-zinc-200 bg-zinc-50 px-3 py-2 text-sm font-medium text-zinc-800">{title}</p>
++        ) : (
++          <Input
++            aria-label={`Block ${order + 1} title`}
++            placeholder="Block title (e.g. Functional Requirements)"
++            value={titleDraft}
++            onChange={(event) => setTitleDraft(event.target.value)}
++            onBlur={() => onTitleCommit(blockId, titleDraft)}
++            onKeyDown={(event) => {
++              if (event.key === "Enter") {
++                event.preventDefault();
++                onTitleCommit(blockId, titleDraft);
++                event.currentTarget.blur();
++              }
++            }}
++          />
++        )}
++
+         {isCollapsed ? null : (
+           <MarkdownEditor
+             blockLabel={`Block ${order + 1}`}
+
+
+thinking
+**Planning test updates for editor store**
+file update
+M /home/jackson/openclaw/SpecComposer/src/features/editor/model/editorStore.test.ts
+@@ -80,2 +80,19 @@
+   });
++
++  it("persists collapse state and direct index reordering", () => {
++    useEditorStore.getState().addBlock("intro");
++
++    const secondBlockId = useEditorStore.getState().document.blocks[1]?.id;
++    expect(secondBlockId).toBeTruthy();
++
++    useEditorStore.getState().setBlockCollapsed("intro", true);
++    useEditorStore.getState().moveBlockToIndex(secondBlockId!, 0);
++
++    const { blocks } = useEditorStore.getState().document;
++
++    expect(blocks[0]?.id).toBe(secondBlockId);
++    expect(blocks[1]?.id).toBe("intro");
++    expect(blocks[1]?.isCollapsed).toBe(true);
++    expect(blocks.map((block) => block.order)).toEqual([0, 1]);
++  });
+ });
+apply_patch(auto_approved=true) exited 0 in 7ms:
+Success. Updated the following files:
+M src/features/editor/model/editorStore.test.ts
+file update:
+diff --git a/src/features/editor/model/editorStore.test.ts b/src/features/editor/model/editorStore.test.ts
+index 123e4a83e2b09f4801ed3969403fd6556ec02ed1..bb7c8df0bfa55a14ff396a7566763ca9c917df2f
+--- a/src/features/editor/model/editorStore.test.ts
++++ b/src/features/editor/model/editorStore.test.ts
+@@ -78,4 +78,21 @@
+     useEditorStore.getState().clearError();
+     expect(useEditorStore.getState().lastError).toBeUndefined();
+   });
++
++  it("persists collapse state and direct index reordering", () => {
++    useEditorStore.getState().addBlock("intro");
++
++    const secondBlockId = useEditorStore.getState().document.blocks[1]?.id;
++    expect(secondBlockId).toBeTruthy();
++
++    useEditorStore.getState().setBlockCollapsed("intro", true);
++    useEditorStore.getState().moveBlockToIndex(secondBlockId!, 0);
++
++    const { blocks } = useEditorStore.getState().document;
++
++    expect(blocks[0]?.id).toBe(secondBlockId);
++    expect(blocks[1]?.id).toBe("intro");
++    expect(blocks[1]?.isCollapsed).toBe(true);
++    expect(blocks.map((block) => block.order)).toEqual([0, 1]);
++  });
+ });
+diff --git a/src/features/editor/pages/EditorHomePage.test.tsx b/src/features/editor/pages/EditorHomePage.test.tsx
+new file mode 100644
+index 0000000000000000000000000000000000000000..0af89cb85bb57df9c4d58abe8bbc5f595945e5c6
+--- /dev/null
++++ b/src/features/editor/pages/EditorHomePage.test.tsx
+@@ -0,0 +1,90 @@
++/** @vitest-environment jsdom */
++
++import "@testing-library/jest-dom/vitest";
++import { fireEvent, render, screen } from "@testing-library/react";
++import { beforeEach, describe, expect, it } from "vitest";
++
++import { createBlock, createDocument } from "../model/documentModels";
++import { useEditorStore } from "../model/editorStore";
++import { EditorHomePage } from "./EditorHomePage";
++
++function resetEditorStore(): void {
++  useEditorStore.setState({
++    document: createDocument({
++      title: "Untitled Spec",
++      blocks: [
++        createBlock({ id: "intro", order: 0, title: "Introduction", markdown: "Top level overview" }),
++        createBlock({ id: "details", order: 1, title: "Details", markdown: "Detailed requirements" }),
++      ],
++    }),
++    lastError: undefined,
++  });
++}
++
++function createDataTransfer(): DataTransfer {
++  const values = new Map<string, string>();
++
++  return {
++    dropEffect: "move",
++    effectAllowed: "move",
++    files: [] as unknown as FileList,
++    items: [] as unknown as DataTransferItemList,
++    types: [],
++    clearData: (type?: string) => {
++      if (type) {
++        values.delete(type);
++        return;
++      }
++
++      values.clear();
++    },
++    getData: (type: string) => values.get(type) ?? "",
++    setData: (type: string, data: string) => {
++      values.set(type, data);
++    },
++    setDragImage: () => undefined,
++  } as DataTransfer;
++}
++
++describe("EditorHomePage", () => {
++  beforeEach(() => {
++    resetEditorStore();
++  });
++
++  it("collapses a block to title-only view and expands it back", () => {
++    render(<EditorHomePage />);
++
++    expect(screen.getByLabelText("Block 1 title")).toBeInTheDocument();
++    expect(screen.getByLabelText("Block 1 markdown")).toBeInTheDocument();
++
++    fireEvent.click(screen.getAllByRole("button", { name: "Collapse" })[0]!);
++
++    expect(screen.queryByLabelText("Block 1 title")).not.toBeInTheDocument();
++    expect(screen.queryByLabelText("Block 1 markdown")).not.toBeInTheDocument();
++    expect(screen.getByText("Introduction")).toBeInTheDocument();
++    expect(useEditorStore.getState().document.blocks[0]?.isCollapsed).toBe(true);
++
++    fireEvent.click(screen.getAllByRole("button", { name: "Expand" })[0]!);
++
++    expect(screen.getByLabelText("Block 1 title")).toBeInTheDocument();
++    expect(screen.getByLabelText("Block 1 markdown")).toBeInTheDocument();
++    expect(useEditorStore.getState().document.blocks[0]?.isCollapsed).toBe(false);
++  });
++
++  it("reorders blocks with drag and drop", () => {
++    render(<EditorHomePage />);
++
++    const dragHandle = screen.getByLabelText("Drag block 2 to reorder");
++    const targetContainer = screen.getByLabelText("Block 1 container");
++    const dataTransfer = createDataTransfer();
++
++    fireEvent.dragStart(dragHandle, { dataTransfer });
++    fireEvent.dragOver(targetContainer, { dataTransfer });
++    fireEvent.drop(targetContainer, { dataTransfer });
++    fireEvent.dragEnd(dragHandle, { dataTransfer });
++
++    const orderedBlockIds = useEditorStore.getState().document.blocks.map((block) => block.id);
++    expect(orderedBlockIds).toEqual(["details", "intro"]);
++    expect(useEditorStore.getState().document.blocks.map((block) => block.order)).toEqual([0, 1]);
++  });
++});
+diff --git a/src/features/editor/pages/EditorHomePage.tsx b/src/features/editor/pages/EditorHomePage.tsx
+index 2601f4f4c08e993ee88ee9ba5c57861fec081b3a..c5f0d8509ec57fb38705faa48ca87e2d08558158
+--- a/src/features/editor/pages/EditorHomePage.tsx
++++ b/src/features/editor/pages/EditorHomePage.tsx
+@@ -37,6 +37,7 @@
+   const handleDrop = (event: DragEvent<HTMLElement>, targetIndex: number): void => {
+     event.preventDefault();
+ 
++    // Some browsers/tests can lose the payload during drag operations, so we keep a local fallback.
+     const draggedId = event.dataTransfer.getData("text/plain") || draggedBlockId;
+ 
+     if (!draggedId) {
+@@ -44,6 +45,13 @@
+       return;
+     }
+ 
++    const targetBlock = document.blocks[targetIndex];
++    if (!targetBlock || targetBlock.id === draggedId) {
++      setDraggedBlockId(null);
++      setDropTargetBlockId(null);
++      return;
++    }
++
+     moveBlockToIndex(draggedId, targetIndex);
+     setDraggedBlockId(null);
+     setDropTargetBlockId(null);
+@@ -174,7 +182,12 @@
+       title={`Block ${order + 1}`}
+       className={`bg-white transition-shadow ${isDragActive ? "ring-2 ring-accent/40" : ""}`}
+     >
+-      <div className="space-y-3" onDragOver={(event) => onDragOver(event, blockId)} onDrop={(event) => onDrop(event, order)}>
++      <div
++        aria-label={`Block ${order + 1} container`}
++        className="space-y-3"
++        onDragOver={(event) => onDragOver(event, blockId)}
++        onDrop={(event) => onDrop(event, order)}
++      >
+         <div className="flex items-center justify-end gap-2">
+           <Button
+             aria-label={`Drag block ${order + 1} to reorder`}
+@@ -190,20 +203,26 @@
+             {isCollapsed ? "Expand" : "Collapse"}
+           </Button>
+         </div>
+-        <Input
+-          aria-label={`Block ${order + 1} title`}
+-          placeholder="Block title (e.g. Functional Requirements)"
+-          value={titleDraft}
+-          onChange={(event) => setTitleDraft(event.target.value)}
+-          onBlur={() => onTitleCommit(blockId, titleDraft)}
+-          onKeyDown={(event) => {
+-            if (event.key === "Enter") {
+-              event.preventDefault();
+-              onTitleCommit(blockId, titleDraft);
+-              event.currentTarget.blur();
+-            }
+-          }}
+-        />
++
++        {isCollapsed ? (
++          <p className="rounded-lg border border-zinc-200 bg-zinc-50 px-3 py-2 text-sm font-medium text-zinc-800">{title}</p>
++        ) : (
++          <Input
++            aria-label={`Block ${order + 1} title`}
++            placeholder="Block title (e.g. Functional Requirements)"
++            value={titleDraft}
++            onChange={(event) => setTitleDraft(event.target.value)}
++            onBlur={() => onTitleCommit(blockId, titleDraft)}
++            onKeyDown={(event) => {
++              if (event.key === "Enter") {
++                event.preventDefault();
++                onTitleCommit(blockId, titleDraft);
++                event.currentTarget.blur();
++              }
++            }}
++          />
++        )}
++
+         {isCollapsed ? null : (
+           <MarkdownEditor
+             blockLabel={`Block ${order + 1}`}
+
+file update:
+diff --git a/src/features/editor/model/editorStore.test.ts b/src/features/editor/model/editorStore.test.ts
+index 123e4a83e2b09f4801ed3969403fd6556ec02ed1..bb7c8df0bfa55a14ff396a7566763ca9c917df2f
+--- a/src/features/editor/model/editorStore.test.ts
++++ b/src/features/editor/model/editorStore.test.ts
+@@ -78,4 +78,21 @@
+     useEditorStore.getState().clearError();
+     expect(useEditorStore.getState().lastError).toBeUndefined();
+   });
++
++  it("persists collapse state and direct index reordering", () => {
++    useEditorStore.getState().addBlock("intro");
++
++    const secondBlockId = useEditorStore.getState().document.blocks[1]?.id;
++    expect(secondBlockId).toBeTruthy();
++
++    useEditorStore.getState().setBlockCollapsed("intro", true);
++    useEditorStore.getState().moveBlockToIndex(secondBlockId!, 0);
++
++    const { blocks } = useEditorStore.getState().document;
++
++    expect(blocks[0]?.id).toBe(secondBlockId);
++    expect(blocks[1]?.id).toBe("intro");
++    expect(blocks[1]?.isCollapsed).toBe(true);
++    expect(blocks.map((block) => block.order)).toEqual([0, 1]);
++  });
+ });
+diff --git a/src/features/editor/pages/EditorHomePage.test.tsx b/src/features/editor/pages/EditorHomePage.test.tsx
+new file mode 100644
+index 0000000000000000000000000000000000000000..0af89cb85bb57df9c4d58abe8bbc5f595945e5c6
+--- /dev/null
++++ b/src/features/editor/pages/EditorHomePage.test.tsx
+@@ -0,0 +1,90 @@
++/** @vitest-environment jsdom */
++
++import "@testing-library/jest-dom/vitest";
++import { fireEvent, render, screen } from "@testing-library/react";
++import { beforeEach, describe, expect, it } from "vitest";
++
++import { createBlock, createDocument } from "../model/documentModels";
++import { useEditorStore } from "../model/editorStore";
++import { EditorHomePage } from "./EditorHomePage";
++
++function resetEditorStore(): void {
++  useEditorStore.setState({
++    document: createDocument({
++      title: "Untitled Spec",
++      blocks: [
++        createBlock({ id: "intro", order: 0, title: "Introduction", markdown: "Top level overview" }),
++        createBlock({ id: "details", order: 1, title: "Details", markdown: "Detailed requirements" }),
++      ],
++    }),
++    lastError: undefined,
++  });
++}
++
++function createDataTransfer(): DataTransfer {
++  const values = new Map<string, string>();
++
++  return {
++    dropEffect: "move",
++    effectAllowed: "move",
++    files: [] as unknown as FileList,
++    items: [] as unknown as DataTransferItemList,
++    types: [],
++    clearData: (type?: string) => {
++      if (type) {
++        values.delete(type);
++        return;
++      }
++
++      values.clear();
++    },
++    getData: (type: string) => values.get(type) ?? "",
++    setData: (type: string, data: string) => {
++      values.set(type, data);
++    },
++    setDragImage: () => undefined,
++  } as DataTransfer;
++}
++
++describe("EditorHomePage", () => {
++  beforeEach(() => {
++    resetEditorStore();
++  });
++
++  it("collapses a block to title-only view and expands it back", () => {
++    render(<EditorHomePage />);
++
++    expect(screen.getByLabelText("Block 1 title")).toBeInTheDocument();
++    expect(screen.getByLabelText("Block 1 markdown")).toBeInTheDocument();
++
++    fireEvent.click(screen.getAllByRole("button", { name: "Collapse" })[0]!);
++
++    expect(screen.queryByLabelText("Block 1 title")).not.toBeInTheDocument();
++    expect(screen.queryByLabelText("Block 1 markdown")).not.toBeInTheDocument();
++    expect(screen.getByText("Introduction")).toBeInTheDocument();
++    expect(useEditorStore.getState().document.blocks[0]?.isCollapsed).toBe(true);
++
++    fireEvent.click(screen.getAllByRole("button", { name: "Expand" })[0]!);
++
++    expect(screen.getByLabelText("Block 1 title")).toBeInTheDocument();
++    expect(screen.getByLabelText("Block 1 markdown")).toBeInTheDocument();
++    expect(useEditorStore.getState().document.blocks[0]?.isCollapsed).toBe(false);
++  });
++
++  it("reorders blocks with drag and drop", () => {
++    render(<EditorHomePage />);
++
++    const dragHandle = screen.getByLabelText("Drag block 2 to reorder");
++    const targetContainer = screen.getByLabelText("Block 1 container");
++    const dataTransfer = createDataTransfer();
++
++    fireEvent.dragStart(dragHandle, { dataTransfer });
++    fireEvent.dragOver(targetContainer, { dataTransfer });
++    fireEvent.drop(targetContainer, { dataTransfer });
++    fireEvent.dragEnd(dragHandle, { dataTransfer });
++
++    const orderedBlockIds = useEditorStore.getState().document.blocks.map((block) => block.id);
++    expect(orderedBlockIds).toEqual(["details", "intro"]);
++    expect(useEditorStore.getState().document.blocks.map((block) => block.order)).toEqual([0, 1]);
++  });
++});
+diff --git a/src/features/editor/pages/EditorHomePage.tsx b/src/features/editor/pages/EditorHomePage.tsx
+index 2601f4f4c08e993ee88ee9ba5c57861fec081b3a..c5f0d8509ec57fb38705faa48ca87e2d08558158
+--- a/src/features/editor/pages/EditorHomePage.tsx
++++ b/src/features/editor/pages/EditorHomePage.tsx
+@@ -37,6 +37,7 @@
+   const handleDrop = (event: DragEvent<HTMLElement>, targetIndex: number): void => {
+     event.preventDefault();
+ 
++    // Some browsers/tests can lose the payload during drag operations, so we keep a local fallback.
+     const draggedId = event.dataTransfer.getData("text/plain") || draggedBlockId;
+ 
+     if (!draggedId) {
+@@ -44,6 +45,13 @@
+       return;
+     }
+ 
++    const targetBlock = document.blocks[targetIndex];
++    if (!targetBlock || targetBlock.id === draggedId) {
++      setDraggedBlockId(null);
++      setDropTargetBlockId(null);
++      return;
++    }
++
+     moveBlockToIndex(draggedId, targetIndex);
+     setDraggedBlockId(null);
+     setDropTargetBlockId(null);
+@@ -174,7 +182,12 @@
+       title={`Block ${order + 1}`}
+       className={`bg-white transition-shadow ${isDragActive ? "ring-2 ring-accent/40" : ""}`}
+     >
+-      <div className="space-y-3" onDragOver={(event) => onDragOver(event, blockId)} onDrop={(event) => onDrop(event, order)}>
++      <div
++        aria-label={`Block ${order + 1} container`}
++        className="space-y-3"
++        onDragOver={(event) => onDragOver(event, blockId)}
++        onDrop={(event) => onDrop(event, order)}
++      >
+         <div className="flex items-center justify-end gap-2">
+           <Button
+             aria-label={`Drag block ${order + 1} to reorder`}
+@@ -190,20 +203,26 @@
+             {isCollapsed ? "Expand" : "Collapse"}
+           </Button>
+         </div>
+-        <Input
+-          aria-label={`Block ${order + 1} title`}
+-          placeholder="Block title (e.g. Functional Requirements)"
+-          value={titleDraft}
+-          onChange={(event) => setTitleDraft(event.target.value)}
+-          onBlur={() => onTitleCommit(blockId, titleDraft)}
+-          onKeyDown={(event) => {
+-            if (event.key === "Enter") {
+-              event.preventDefault();
+-              onTitleCommit(blockId, titleDraft);
+-              event.currentTarget.blur();
+-            }
+-          }}
+-        />
++
++        {isCollapsed ? (
++          <p className="rounded-lg border border-zinc-200 bg-zinc-50 px-3 py-2 text-sm font-medium text-zinc-800">{title}</p>
++        ) : (
++          <Input
++            aria-label={`Block ${order + 1} title`}
++            placeholder="Block title (e.g. Functional Requirements)"
++            value={titleDraft}
++            onChange={(event) => setTitleDraft(event.target.value)}
++            onBlur={() => onTitleCommit(blockId, titleDraft)}
++            onKeyDown={(event) => {
++              if (event.key === "Enter") {
++                event.preventDefault();
++                onTitleCommit(blockId, titleDraft);
++                event.currentTarget.blur();
++              }
++            }}
++          />
++        )}
++
+         {isCollapsed ? null : (
+           <MarkdownEditor
+             blockLabel={`Block ${order + 1}`}
+
+
+thinking
+**Running tests**
+codex
+I’ve added page-level tests plus a store regression test for collapse/order persistence. I’m running `npm test` now and will fix any failures immediately.
+exec
+/usr/bin/zsh -lc 'npm test' in /home/jackson/openclaw/SpecComposer exited 1 in 1.06s:
+
+ RUN  v2.1.9 /home/jackson/openclaw/SpecComposer
+
+ ✓ src/features/editor/model/documentModels.test.ts (17 tests) 15ms
+ ✓ src/features/editor/lib/markdownPreview.test.ts (3 tests) 2ms
+ ✓ src/features/editor/model/editorStore.test.ts (5 tests) 7ms
+ ✓ src/features/editor/components/MarkdownEditor.test.tsx (2 tests) 100ms
+ ❯ src/features/editor/pages/EditorHomePage.test.tsx (2 tests | 1 failed) 100ms
+   × EditorHomePage > reorders blocks with drag and drop 15ms
+     → Found multiple elements with the text of: Drag block 2 to reorder
+
+Here are the matching elements:
+
+Ignored nodes: comments, script, style
+[36m<button[39m
+  [33maria-label[39m=[32m"Drag block 2 to reorder"[39m
+  [33mclass[39m=[32m"inline-flex items-center justify-center rounded-lg py-2 text-sm font-medium transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50 bg-transparent text-zinc-700 hover:bg-zinc-100 focus-visible:ring-zinc-500 cursor-grab px-3 active:cursor-grabbing"[39m
+  [33mdraggable[39m=[32m"true"[39m
+  [33mtype[39m=[32m"button"[39m
+[36m>[39m
+file update:
+diff --git a/src/features/editor/model/editorStore.test.ts b/src/features/editor/model/editorStore.test.ts
+index 123e4a83e2b09f4801ed3969403fd6556ec02ed1..bb7c8df0bfa55a14ff396a7566763ca9c917df2f
+--- a/src/features/editor/model/editorStore.test.ts
++++ b/src/features/editor/model/editorStore.test.ts
+@@ -78,4 +78,21 @@
+     useEditorStore.getState().clearError();
+     expect(useEditorStore.getState().lastError).toBeUndefined();
+   });
++
++  it("persists collapse state and direct index reordering", () => {
++    useEditorStore.getState().addBlock("intro");
++
++    const secondBlockId = useEditorStore.getState().document.blocks[1]?.id;
++    expect(secondBlockId).toBeTruthy();
++
++    useEditorStore.getState().setBlockCollapsed("intro", true);
++    useEditorStore.getState().moveBlockToIndex(secondBlockId!, 0);
++
++    const { blocks } = useEditorStore.getState().document;
++
++    expect(blocks[0]?.id).toBe(secondBlockId);
++    expect(blocks[1]?.id).toBe("intro");
++    expect(blocks[1]?.isCollapsed).toBe(true);
++    expect(blocks.map((block) => block.order)).toEqual([0, 1]);
++  });
+ });
+diff --git a/src/features/editor/pages/EditorHomePage.test.tsx b/src/features/editor/pages/EditorHomePage.test.tsx
+new file mode 100644
+index 0000000000000000000000000000000000000000..0af89cb85bb57df9c4d58abe8bbc5f595945e5c6
+--- /dev/null
++++ b/src/features/editor/pages/EditorHomePage.test.tsx
+@@ -0,0 +1,90 @@
++/** @vitest-environment jsdom */
++
++import "@testing-library/jest-dom/vitest";
++import { fireEvent, render, screen } from "@testing-library/react";
++import { beforeEach, describe, expect, it } from "vitest";
++
++import { createBlock, createDocument } from "../model/documentModels";
++import { useEditorStore } from "../model/editorStore";
++import { EditorHomePage } from "./EditorHomePage";
++
++function resetEditorStore(): void {
++  useEditorStore.setState({
++    document: createDocument({
++      title: "Untitled Spec",
++      blocks: [
++        createBlock({ id: "intro", order: 0, title: "Introduction", markdown: "Top level overview" }),
++        createBlock({ id: "details", order: 1, title: "Details", markdown: "Detailed requirements" }),
++      ],
++    }),
++    lastError: undefined,
++  });
++}
++
++function createDataTransfer(): DataTransfer {
++  const values = new Map<string, string>();
++
++  return {
++    dropEffect: "move",
++    effectAllowed: "move",
++    files: [] as unknown as FileList,
++    items: [] as unknown as DataTransferItemList,
++    types: [],
++    clearData: (type?: string) => {
++      if (type) {
++        values.delete(type);
++        return;
++      }
++
++      values.clear();
++    },
++    getData: (type: string) => values.get(type) ?? "",
++    setData: (type: string, data: string) => {
++      values.set(type, data);
++    },
++    setDragImage: () => undefined,
++  } as DataTransfer;
++}
++
++describe("EditorHomePage", () => {
++  beforeEach(() => {
++    resetEditorStore();
++  });
++
++  it("collapses a block to title-only view and expands it back", () => {
++    render(<EditorHomePage />);
++
++    expect(screen.getByLabelText("Block 1 title")).toBeInTheDocument();
++    expect(screen.getByLabelText("Block 1 markdown")).toBeInTheDocument();
++
++    fireEvent.click(screen.getAllByRole("button", { name: "Collapse" })[0]!);
++
++    expect(screen.queryByLabelText("Block 1 title")).not.toBeInTheDocument();
++    expect(screen.queryByLabelText("Block 1 markdown")).not.toBeInTheDocument();
++    expect(screen.getByText("Introduction")).toBeInTheDocument();
++    expect(useEditorStore.getState().document.blocks[0]?.isCollapsed).toBe(true);
++
++    fireEvent.click(screen.getAllByRole("button", { name: "Expand" })[0]!);
++
++    expect(screen.getByLabelText("Block 1 title")).toBeInTheDocument();
++    expect(screen.getByLabelText("Block 1 markdown")).toBeInTheDocument();
++    expect(useEditorStore.getState().document.blocks[0]?.isCollapsed).toBe(false);
++  });
++
++  it("reorders blocks with drag and drop", () => {
++    render(<EditorHomePage />);
++
++    const dragHandle = screen.getByLabelText("Drag block 2 to reorder");
++    const targetContainer = screen.getByLabelText("Block 1 container");
++    const dataTransfer = createDataTransfer();
++
++    fireEvent.dragStart(dragHandle, { dataTransfer });
++    fireEvent.dragOver(targetContainer, { dataTransfer });
++    fireEvent.drop(targetContainer, { dataTransfer });
++    fireEvent.dragEnd(dragHandle, { dataTransfer });
++
++    const orderedBlockIds = useEditorStore.getState().document.blocks.map((block) => block.id);
++    expect(orderedBlockIds).toEqual(["details", "intro"]);
++    expect(useEditorStore.getState().document.blocks.map((block) => block.order)).toEqual([0, 1]);
++  });
++});
+diff --git a/src/features/editor/pages/EditorHomePage.tsx b/src/features/editor/pages/EditorHomePage.tsx
+index 2601f4f4c08e993ee88ee9ba5c57861fec081b3a..c5f0d8509ec57fb38705faa48ca87e2d08558158
+--- a/src/features/editor/pages/EditorHomePage.tsx
++++ b/src/features/editor/pages/EditorHomePage.tsx
+@@ -37,6 +37,7 @@
+   const handleDrop = (event: DragEvent<HTMLElement>, targetIndex: number): void => {
+     event.preventDefault();
+ 
++    // Some browsers/tests can lose the payload during drag operations, so we keep a local fallback.
+     const draggedId = event.dataTransfer.getData("text/plain") || draggedBlockId;
+ 
+     if (!draggedId) {
+@@ -44,6 +45,13 @@
+       return;
+     }
+ 
++    const targetBlock = document.blocks[targetIndex];
++    if (!targetBlock || targetBlock.id === draggedId) {
++      setDraggedBlockId(null);
++      setDropTargetBlockId(null);
++      return;
++    }
++
+     moveBlockToIndex(draggedId, targetIndex);
+     setDraggedBlockId(null);
+     setDropTargetBlockId(null);
+@@ -174,7 +182,12 @@
+       title={`Block ${order + 1}`}
+       className={`bg-white transition-shadow ${isDragActive ? "ring-2 ring-accent/40" : ""}`}
+     >
+-      <div className="space-y-3" onDragOver={(event) => onDragOver(event, blockId)} onDrop={(event) => onDrop(event, order)}>
++      <div
++        aria-label={`Block ${order + 1} container`}
++        className="space-y-3"
++        onDragOver={(event) => onDragOver(event, blockId)}
++        onDrop={(event) => onDrop(event, order)}
++      >
+         <div className="flex items-center justify-end gap-2">
+           <Button
+             aria-label={`Drag block ${order + 1} to reorder`}
+@@ -190,20 +203,26 @@
+             {isCollapsed ? "Expand" : "Collapse"}
+           </Button>
+         </div>
+-        <Input
+-          aria-label={`Block ${order + 1} title`}
+-          placeholder="Block title (e.g. Functional Requirements)"
+-          value={titleDraft}
+-          onChange={(event) => setTitleDraft(event.target.value)}
+-          onBlur={() => onTitleCommit(blockId, titleDraft)}
+-          onKeyDown={(event) => {
+-            if (event.key === "Enter") {
+-              event.preventDefault();
+-              onTitleCommit(blockId, titleDraft);
+-              event.currentTarget.blur();
+-            }
+-          }}
+-        />
++
++        {isCollapsed ? (
++          <p className="rounded-lg border border-zinc-200 bg-zinc-50 px-3 py-2 text-sm font-medium text-zinc-800">{title}</p>
++        ) : (
++          <Input
++            aria-label={`Block ${order + 1} title`}
++            placeholder="Block title (e.g. Functional Requirements)"
++            value={titleDraft}
++            onChange={(event) => setTitleDraft(event.target.value)}
++            onBlur={() => onTitleCommit(blockId, titleDraft)}
++            onKeyDown={(event) => {
++              if (event.key === "Enter") {
++                event.preventDefault();
++                onTitleCommit(blockId, titleDraft);
++                event.currentTarget.blur();
++              }
++            }}
++          />
++        )}
++
+         {isCollapsed ? null : (
+           <MarkdownEditor
+             blockLabel={`Block ${order + 1}`}
+
+
+thinking
+**Adding explicit cleanup after tests**
+codex
+One test failed due residual DOM between tests (duplicate elements). I’m adding explicit `cleanup()` between tests and re-running the suite.
+file update
+M /home/jackson/openclaw/SpecComposer/src/features/editor/pages/EditorHomePage.test.tsx
+@@ -3,4 +3,4 @@
+ import "@testing-library/jest-dom/vitest";
+-import { fireEvent, render, screen } from "@testing-library/react";
+-import { beforeEach, describe, expect, it } from "vitest";
++import { cleanup, fireEvent, render, screen } from "@testing-library/react";
++import { afterEach, beforeEach, describe, expect, it } from "vitest";
+ 
+@@ -53,2 +53,6 @@
+ 
++  afterEach(() => {
++    cleanup();
++  });
++
+   it("collapses a block to title-only view and expands it back", () => {
+apply_patch(auto_approved=true) exited 0 in 7ms:
+Success. Updated the following files:
+M src/features/editor/pages/EditorHomePage.test.tsx
+file update:
+diff --git a/src/features/editor/model/editorStore.test.ts b/src/features/editor/model/editorStore.test.ts
+index 123e4a83e2b09f4801ed3969403fd6556ec02ed1..bb7c8df0bfa55a14ff396a7566763ca9c917df2f
+--- a/src/features/editor/model/editorStore.test.ts
++++ b/src/features/editor/model/editorStore.test.ts
+@@ -78,4 +78,21 @@
+     useEditorStore.getState().clearError();
+     expect(useEditorStore.getState().lastError).toBeUndefined();
+   });
++
++  it("persists collapse state and direct index reordering", () => {
++    useEditorStore.getState().addBlock("intro");
++
++    const secondBlockId = useEditorStore.getState().document.blocks[1]?.id;
++    expect(secondBlockId).toBeTruthy();
++
++    useEditorStore.getState().setBlockCollapsed("intro", true);
++    useEditorStore.getState().moveBlockToIndex(secondBlockId!, 0);
++
++    const { blocks } = useEditorStore.getState().document;
++
++    expect(blocks[0]?.id).toBe(secondBlockId);
++    expect(blocks[1]?.id).toBe("intro");
++    expect(blocks[1]?.isCollapsed).toBe(true);
++    expect(blocks.map((block) => block.order)).toEqual([0, 1]);
++  });
+ });
+diff --git a/src/features/editor/pages/EditorHomePage.test.tsx b/src/features/editor/pages/EditorHomePage.test.tsx
+new file mode 100644
+index 0000000000000000000000000000000000000000..ae9a20692e0e0c557981117f2af7d5c09bd66ca2
+--- /dev/null
++++ b/src/features/editor/pages/EditorHomePage.test.tsx
+@@ -0,0 +1,94 @@
++/** @vitest-environment jsdom */
++
++import "@testing-library/jest-dom/vitest";
++import { cleanup, fireEvent, render, screen } from "@testing-library/react";
++import { afterEach, beforeEach, describe, expect, it } from "vitest";
++
++import { createBlock, createDocument } from "../model/documentModels";
++import { useEditorStore } from "../model/editorStore";
++import { EditorHomePage } from "./EditorHomePage";
++
++function resetEditorStore(): void {
++  useEditorStore.setState({
++    document: createDocument({
++      title: "Untitled Spec",
++      blocks: [
++        createBlock({ id: "intro", order: 0, title: "Introduction", markdown: "Top level overview" }),
++        createBlock({ id: "details", order: 1, title: "Details", markdown: "Detailed requirements" }),
++      ],
++    }),
++    lastError: undefined,
++  });
++}
++
++function createDataTransfer(): DataTransfer {
++  const values = new Map<string, string>();
++
++  return {
++    dropEffect: "move",
++    effectAllowed: "move",
++    files: [] as unknown as FileList,
++    items: [] as unknown as DataTransferItemList,
++    types: [],
++    clearData: (type?: string) => {
++      if (type) {
++        values.delete(type);
++        return;
++      }
++
++      values.clear();
++    },
++    getData: (type: string) => values.get(type) ?? "",
++    setData: (type: string, data: string) => {
++      values.set(type, data);
++    },
++    setDragImage: () => undefined,
++  } as DataTransfer;
++}
++
++describe("EditorHomePage", () => {
++  beforeEach(() => {
++    resetEditorStore();
++  });
++
++  afterEach(() => {
++    cleanup();
++  });
++
++  it("collapses a block to title-only view and expands it back", () => {
++    render(<EditorHomePage />);
++
++    expect(screen.getByLabelText("Block 1 title")).toBeInTheDocument();
++    expect(screen.getByLabelText("Block 1 markdown")).toBeInTheDocument();
++
++    fireEvent.click(screen.getAllByRole("button", { name: "Collapse" })[0]!);
++
++    expect(screen.queryByLabelText("Block 1 title")).not.toBeInTheDocument();
++    expect(screen.queryByLabelText("Block 1 markdown")).not.toBeInTheDocument();
++    expect(screen.getByText("Introduction")).toBeInTheDocument();
++    expect(useEditorStore.getState().document.blocks[0]?.isCollapsed).toBe(true);
++
++    fireEvent.click(screen.getAllByRole("button", { name: "Expand" })[0]!);
++
++    expect(screen.getByLabelText("Block 1 title")).toBeInTheDocument();
++    expect(screen.getByLabelText("Block 1 markdown")).toBeInTheDocument();
++    expect(useEditorStore.getState().document.blocks[0]?.isCollapsed).toBe(false);
++  });
++
++  it("reorders blocks with drag and drop", () => {
++    render(<EditorHomePage />);
++
++    const dragHandle = screen.getByLabelText("Drag block 2 to reorder");
++    const targetContainer = screen.getByLabelText("Block 1 container");
++    const dataTransfer = createDataTransfer();
++
++    fireEvent.dragStart(dragHandle, { dataTransfer });
++    fireEvent.dragOver(targetContainer, { dataTransfer });
++    fireEvent.drop(targetContainer, { dataTransfer });
++    fireEvent.dragEnd(dragHandle, { dataTransfer });
++
++    const orderedBlockIds = useEditorStore.getState().document.blocks.map((block) => block.id);
++    expect(orderedBlockIds).toEqual(["details", "intro"]);
++    expect(useEditorStore.getState().document.blocks.map((block) => block.order)).toEqual([0, 1]);
++  });
++});
+diff --git a/src/features/editor/pages/EditorHomePage.tsx b/src/features/editor/pages/EditorHomePage.tsx
+index 2601f4f4c08e993ee88ee9ba5c57861fec081b3a..c5f0d8509ec57fb38705faa48ca87e2d08558158
+--- a/src/features/editor/pages/EditorHomePage.tsx
++++ b/src/features/editor/pages/EditorHomePage.tsx
+@@ -37,6 +37,7 @@
+   const handleDrop = (event: DragEvent<HTMLElement>, targetIndex: number): void => {
+     event.preventDefault();
+ 
++    // Some browsers/tests can lose the payload during drag operations, so we keep a local fallback.
+     const draggedId = event.dataTransfer.getData("text/plain") || draggedBlockId;
+ 
+     if (!draggedId) {
+@@ -44,6 +45,13 @@
+       return;
+     }
+ 
++    const targetBlock = document.blocks[targetIndex];
++    if (!targetBlock || targetBlock.id === draggedId) {
++      setDraggedBlockId(null);
++      setDropTargetBlockId(null);
++      return;
++    }
++
+     moveBlockToIndex(draggedId, targetIndex);
+     setDraggedBlockId(null);
+     setDropTargetBlockId(null);
+@@ -174,7 +182,12 @@
+       title={`Block ${order + 1}`}
+       className={`bg-white transition-shadow ${isDragActive ? "ring-2 ring-accent/40" : ""}`}
+     >
+-      <div className="space-y-3" onDragOver={(event) => onDragOver(event, blockId)} onDrop={(event) => onDrop(event, order)}>
++      <div
++        aria-label={`Block ${order + 1} container`}
++        className="space-y-3"
++        onDragOver={(event) => onDragOver(event, blockId)}
++        onDrop={(event) => onDrop(event, order)}
++      >
+         <div className="flex items-center justify-end gap-2">
+           <Button
+             aria-label={`Drag block ${order + 1} to reorder`}
+@@ -190,20 +203,26 @@
+             {isCollapsed ? "Expand" : "Collapse"}
+           </Button>
+         </div>
+-        <Input
+-          aria-label={`Block ${order + 1} title`}
+-          placeholder="Block title (e.g. Functional Requirements)"
+-          value={titleDraft}
+-          onChange={(event) => setTitleDraft(event.target.value)}
+-          onBlur={() => onTitleCommit(blockId, titleDraft)}
+-          onKeyDown={(event) => {
+-            if (event.key === "Enter") {
+-              event.preventDefault();
+-              onTitleCommit(blockId, titleDraft);
+-              event.currentTarget.blur();
+-            }
+-          }}
+-        />
++
++        {isCollapsed ? (
++          <p className="rounded-lg border border-zinc-200 bg-zinc-50 px-3 py-2 text-sm font-medium text-zinc-800">{title}</p>
++        ) : (
++          <Input
++            aria-label={`Block ${order + 1} title`}
++            placeholder="Block title (e.g. Functional Requirements)"
++            value={titleDraft}
++            onChange={(event) => setTitleDraft(event.target.value)}
++            onBlur={() => onTitleCommit(blockId, titleDraft)}
++            onKeyDown={(event) => {
++              if (event.key === "Enter") {
++                event.preventDefault();
++                onTitleCommit(blockId, titleDraft);
++                event.currentTarget.blur();
++              }
++            }}
++          />
++        )}
++
+         {isCollapsed ? null : (
+           <MarkdownEditor
+             blockLabel={`Block ${order + 1}`}
+
+file update:
+diff --git a/src/features/editor/model/editorStore.test.ts b/src/features/editor/model/editorStore.test.ts
+index 123e4a83e2b09f4801ed3969403fd6556ec02ed1..bb7c8df0bfa55a14ff396a7566763ca9c917df2f
+--- a/src/features/editor/model/editorStore.test.ts
++++ b/src/features/editor/model/editorStore.test.ts
+@@ -78,4 +78,21 @@
+     useEditorStore.getState().clearError();
+     expect(useEditorStore.getState().lastError).toBeUndefined();
+   });
++
++  it("persists collapse state and direct index reordering", () => {
++    useEditorStore.getState().addBlock("intro");
++
++    const secondBlockId = useEditorStore.getState().document.blocks[1]?.id;
++    expect(secondBlockId).toBeTruthy();
++
++    useEditorStore.getState().setBlockCollapsed("intro", true);
++    useEditorStore.getState().moveBlockToIndex(secondBlockId!, 0);
++
++    const { blocks } = useEditorStore.getState().document;
++
++    expect(blocks[0]?.id).toBe(secondBlockId);
++    expect(blocks[1]?.id).toBe("intro");
++    expect(blocks[1]?.isCollapsed).toBe(true);
++    expect(blocks.map((block) => block.order)).toEqual([0, 1]);
++  });
+ });
+diff --git a/src/features/editor/pages/EditorHomePage.test.tsx b/src/features/editor/pages/EditorHomePage.test.tsx
+new file mode 100644
+index 0000000000000000000000000000000000000000..ae9a20692e0e0c557981117f2af7d5c09bd66ca2
+--- /dev/null
++++ b/src/features/editor/pages/EditorHomePage.test.tsx
+@@ -0,0 +1,94 @@
++/** @vitest-environment jsdom */
++
++import "@testing-library/jest-dom/vitest";
++import { cleanup, fireEvent, render, screen } from "@testing-library/react";
++import { afterEach, beforeEach, describe, expect, it } from "vitest";
++
++import { createBlock, createDocument } from "../model/documentModels";
++import { useEditorStore } from "../model/editorStore";
++import { EditorHomePage } from "./EditorHomePage";
++
++function resetEditorStore(): void {
++  useEditorStore.setState({
++    document: createDocument({
++      title: "Untitled Spec",
++      blocks: [
++        createBlock({ id: "intro", order: 0, title: "Introduction", markdown: "Top level overview" }),
++        createBlock({ id: "details", order: 1, title: "Details", markdown: "Detailed requirements" }),
++      ],
++    }),
++    lastError: undefined,
++  });
++}
++
++function createDataTransfer(): DataTransfer {
++  const values = new Map<string, string>();
++
++  return {
++    dropEffect: "move",
++    effectAllowed: "move",
++    files: [] as unknown as FileList,
++    items: [] as unknown as DataTransferItemList,
++    types: [],
++    clearData: (type?: string) => {
++      if (type) {
++        values.delete(type);
++        return;
++      }
++
++      values.clear();
++    },
++    getData: (type: string) => values.get(type) ?? "",
++    setData: (type: string, data: string) => {
++      values.set(type, data);
++    },
++    setDragImage: () => undefined,
++  } as DataTransfer;
++}
++
++describe("EditorHomePage", () => {
++  beforeEach(() => {
++    resetEditorStore();
++  });
++
++  afterEach(() => {
++    cleanup();
++  });
++
++  it("collapses a block to title-only view and expands it back", () => {
++    render(<EditorHomePage />);
++
++    expect(screen.getByLabelText("Block 1 title")).toBeInTheDocument();
++    expect(screen.getByLabelText("Block 1 markdown")).toBeInTheDocument();
++
++    fireEvent.click(screen.getAllByRole("button", { name: "Collapse" })[0]!);
++
++    expect(screen.queryByLabelText("Block 1 title")).not.toBeInTheDocument();
++    expect(screen.queryByLabelText("Block 1 markdown")).not.toBeInTheDocument();
++    expect(screen.getByText("Introduction")).toBeInTheDocument();
++    expect(useEditorStore.getState().document.blocks[0]?.isCollapsed).toBe(true);
++
++    fireEvent.click(screen.getAllByRole("button", { name: "Expand" })[0]!);
++
++    expect(screen.getByLabelText("Block 1 title")).toBeInTheDocument();
++    expect(screen.getByLabelText("Block 1 markdown")).toBeInTheDocument();
++    expect(useEditorStore.getState().document.blocks[0]?.isCollapsed).toBe(false);
++  });
++
++  it("reorders blocks with drag and drop", () => {
++    render(<EditorHomePage />);
++
++    const dragHandle = screen.getByLabelText("Drag block 2 to reorder");
++    const targetContainer = screen.getByLabelText("Block 1 container");
++    const dataTransfer = createDataTransfer();
++
++    fireEvent.dragStart(dragHandle, { dataTransfer });
++    fireEvent.dragOver(targetContainer, { dataTransfer });
++    fireEvent.drop(targetContainer, { dataTransfer });
++    fireEvent.dragEnd(dragHandle, { dataTransfer });
++
++    const orderedBlockIds = useEditorStore.getState().document.blocks.map((block) => block.id);
++    expect(orderedBlockIds).toEqual(["details", "intro"]);
++    expect(useEditorStore.getState().document.blocks.map((block) => block.order)).toEqual([0, 1]);
++  });
++});
+diff --git a/src/features/editor/pages/EditorHomePage.tsx b/src/features/editor/pages/EditorHomePage.tsx
+index 2601f4f4c08e993ee88ee9ba5c57861fec081b3a..c5f0d8509ec57fb38705faa48ca87e2d08558158
+--- a/src/features/editor/pages/EditorHomePage.tsx
++++ b/src/features/editor/pages/EditorHomePage.tsx
+@@ -37,6 +37,7 @@
+   const handleDrop = (event: DragEvent<HTMLElement>, targetIndex: number): void => {
+     event.preventDefault();
+ 
++    // Some browsers/tests can lose the payload during drag operations, so we keep a local fallback.
+     const draggedId = event.dataTransfer.getData("text/plain") || draggedBlockId;
+ 
+     if (!draggedId) {
+@@ -44,6 +45,13 @@
+       return;
+     }
+ 
++    const targetBlock = document.blocks[targetIndex];
++    if (!targetBlock || targetBlock.id === draggedId) {
++      setDraggedBlockId(null);
++      setDropTargetBlockId(null);
++      return;
++    }
++
+     moveBlockToIndex(draggedId, targetIndex);
+     setDraggedBlockId(null);
+     setDropTargetBlockId(null);
+@@ -174,7 +182,12 @@
+       title={`Block ${order + 1}`}
+       className={`bg-white transition-shadow ${isDragActive ? "ring-2 ring-accent/40" : ""}`}
+     >
+-      <div className="space-y-3" onDragOver={(event) => onDragOver(event, blockId)} onDrop={(event) => onDrop(event, order)}>
++      <div
++        aria-label={`Block ${order + 1} container`}
++        className="space-y-3"
++        onDragOver={(event) => onDragOver(event, blockId)}
++        onDrop={(event) => onDrop(event, order)}
++      >
+         <div className="flex items-center justify-end gap-2">
+           <Button
+             aria-label={`Drag block ${order + 1} to reorder`}
+@@ -190,20 +203,26 @@
+             {isCollapsed ? "Expand" : "Collapse"}
+           </Button>
+         </div>
+-        <Input
+-          aria-label={`Block ${order + 1} title`}
+-          placeholder="Block title (e.g. Functional Requirements)"
+-          value={titleDraft}
+-          onChange={(event) => setTitleDraft(event.target.value)}
+-          onBlur={() => onTitleCommit(blockId, titleDraft)}
+-          onKeyDown={(event) => {
+-            if (event.key === "Enter") {
+-              event.preventDefault();
+-              onTitleCommit(blockId, titleDraft);
+-              event.currentTarget.blur();
+-            }
+-          }}
+-        />
++
++        {isCollapsed ? (
++          <p className="rounded-lg border border-zinc-200 bg-zinc-50 px-3 py-2 text-sm font-medium text-zinc-800">{title}</p>
++        ) : (
++          <Input
++            aria-label={`Block ${order + 1} title`}
++            placeholder="Block title (e.g. Functional Requirements)"
++            value={titleDraft}
++            onChange={(event) => setTitleDraft(event.target.value)}
++            onBlur={() => onTitleCommit(blockId, titleDraft)}
++            onKeyDown={(event) => {
++              if (event.key === "Enter") {
++                event.preventDefault();
++                onTitleCommit(blockId, titleDraft);
++                event.currentTarget.blur();
++              }
++            }}
++          />
++        )}
++
+         {isCollapsed ? null : (
+           <MarkdownEditor
+             blockLabel={`Block ${order + 1}`}
+
+
+thinking
+**Running tests again**
+exec
+/usr/bin/zsh -lc 'npm test' in /home/jackson/openclaw/SpecComposer succeeded in 1.10s:
+
+ RUN  v2.1.9 /home/jackson/openclaw/SpecComposer
+
+ ✓ src/features/editor/lib/markdownPreview.test.ts (3 tests) 4ms
+ ✓ src/features/editor/model/documentModels.test.ts (17 tests) 15ms
+ ✓ src/features/editor/model/editorStore.test.ts (5 tests) 8ms
+ ✓ src/features/editor/components/MarkdownEditor.test.tsx (2 tests) 58ms
+ ✓ src/features/editor/pages/EditorHomePage.test.tsx (2 tests) 121ms
+
+ Test Files  5 passed (5)
+      Tests  29 passed (29)
+   Start at  20:09:53
+   Duration  874ms (transform 178ms, setup 0ms, collect 435ms, tests 206ms, environment 578ms, prepare 278ms)
+
+file update:
+diff --git a/src/features/editor/model/editorStore.test.ts b/src/features/editor/model/editorStore.test.ts
+index 123e4a83e2b09f4801ed3969403fd6556ec02ed1..bb7c8df0bfa55a14ff396a7566763ca9c917df2f
+--- a/src/features/editor/model/editorStore.test.ts
++++ b/src/features/editor/model/editorStore.test.ts
+@@ -78,4 +78,21 @@
+     useEditorStore.getState().clearError();
+     expect(useEditorStore.getState().lastError).toBeUndefined();
+   });
++
++  it("persists collapse state and direct index reordering", () => {
++    useEditorStore.getState().addBlock("intro");
++
++    const secondBlockId = useEditorStore.getState().document.blocks[1]?.id;
++    expect(secondBlockId).toBeTruthy();
++
++    useEditorStore.getState().setBlockCollapsed("intro", true);
++    useEditorStore.getState().moveBlockToIndex(secondBlockId!, 0);
++
++    const { blocks } = useEditorStore.getState().document;
++
++    expect(blocks[0]?.id).toBe(secondBlockId);
++    expect(blocks[1]?.id).toBe("intro");
++    expect(blocks[1]?.isCollapsed).toBe(true);
++    expect(blocks.map((block) => block.order)).toEqual([0, 1]);
++  });
+ });
+diff --git a/src/features/editor/pages/EditorHomePage.test.tsx b/src/features/editor/pages/EditorHomePage.test.tsx
+new file mode 100644
+index 0000000000000000000000000000000000000000..ae9a20692e0e0c557981117f2af7d5c09bd66ca2
+--- /dev/null
++++ b/src/features/editor/pages/EditorHomePage.test.tsx
+@@ -0,0 +1,94 @@
++/** @vitest-environment jsdom */
++
++import "@testing-library/jest-dom/vitest";
++import { cleanup, fireEvent, render, screen } from "@testing-library/react";
++import { afterEach, beforeEach, describe, expect, it } from "vitest";
++
++import { createBlock, createDocument } from "../model/documentModels";
++import { useEditorStore } from "../model/editorStore";
++import { EditorHomePage } from "./EditorHomePage";
++
++function resetEditorStore(): void {
++  useEditorStore.setState({
++    document: createDocument({
++      title: "Untitled Spec",
++      blocks: [
++        createBlock({ id: "intro", order: 0, title: "Introduction", markdown: "Top level overview" }),
++        createBlock({ id: "details", order: 1, title: "Details", markdown: "Detailed requirements" }),
++      ],
++    }),
++    lastError: undefined,
++  });
++}
++
++function createDataTransfer(): DataTransfer {
++  const values = new Map<string, string>();
++
++  return {
++    dropEffect: "move",
++    effectAllowed: "move",
++    files: [] as unknown as FileList,
++    items: [] as unknown as DataTransferItemList,
++    types: [],
++    clearData: (type?: string) => {
++      if (type) {
++        values.delete(type);
++        return;
++      }
++
++      values.clear();
++    },
++    getData: (type: string) => values.get(type) ?? "",
++    setData: (type: string, data: string) => {
++      values.set(type, data);
++    },
++    setDragImage: () => undefined,
++  } as DataTransfer;
++}
++
++describe("EditorHomePage", () => {
++  beforeEach(() => {
++    resetEditorStore();
++  });
++
++  afterEach(() => {
++    cleanup();
++  });
++
++  it("collapses a block to title-only view and expands it back", () => {
++    render(<EditorHomePage />);
++
++    expect(screen.getByLabelText("Block 1 title")).toBeInTheDocument();
++    expect(screen.getByLabelText("Block 1 markdown")).toBeInTheDocument();
++
++    fireEvent.click(screen.getAllByRole("button", { name: "Collapse" })[0]!);
++
++    expect(screen.queryByLabelText("Block 1 title")).not.toBeInTheDocument();
++    expect(screen.queryByLabelText("Block 1 markdown")).not.toBeInTheDocument();
++    expect(screen.getByText("Introduction")).toBeInTheDocument();
++    expect(useEditorStore.getState().document.blocks[0]?.isCollapsed).toBe(true);
++
++    fireEvent.click(screen.getAllByRole("button", { name: "Expand" })[0]!);
++
++    expect(screen.getByLabelText("Block 1 title")).toBeInTheDocument();
++    expect(screen.getByLabelText("Block 1 markdown")).toBeInTheDocument();
++    expect(useEditorStore.getState().document.blocks[0]?.isCollapsed).toBe(false);
++  });
++
++  it("reorders blocks with drag and drop", () => {
++    render(<EditorHomePage />);
++
++    const dragHandle = screen.getByLabelText("Drag block 2 to reorder");
++    const targetContainer = screen.getByLabelText("Block 1 container");
++    const dataTransfer = createDataTransfer();
++
++    fireEvent.dragStart(dragHandle, { dataTransfer });
++    fireEvent.dragOver(targetContainer, { dataTransfer });
++    fireEvent.drop(targetContainer, { dataTransfer });
++    fireEvent.dragEnd(dragHandle, { dataTransfer });
++
++    const orderedBlockIds = useEditorStore.getState().document.blocks.map((block) => block.id);
++    expect(orderedBlockIds).toEqual(["details", "intro"]);
++    expect(useEditorStore.getState().document.blocks.map((block) => block.order)).toEqual([0, 1]);
++  });
++});
+diff --git a/src/features/editor/pages/EditorHomePage.tsx b/src/features/editor/pages/EditorHomePage.tsx
+index 2601f4f4c08e993ee88ee9ba5c57861fec081b3a..c5f0d8509ec57fb38705faa48ca87e2d08558158
+--- a/src/features/editor/pages/EditorHomePage.tsx
++++ b/src/features/editor/pages/EditorHomePage.tsx
+@@ -37,6 +37,7 @@
+   const handleDrop = (event: DragEvent<HTMLElement>, targetIndex: number): void => {
+     event.preventDefault();
+ 
++    // Some browsers/tests can lose the payload during drag operations, so we keep a local fallback.
+     const draggedId = event.dataTransfer.getData("text/plain") || draggedBlockId;
+ 
+     if (!draggedId) {
+@@ -44,6 +45,13 @@
+       return;
+     }
+ 
++    const targetBlock = document.blocks[targetIndex];
++    if (!targetBlock || targetBlock.id === draggedId) {
++      setDraggedBlockId(null);
++      setDropTargetBlockId(null);
++      return;
++    }
++
+     moveBlockToIndex(draggedId, targetIndex);
+     setDraggedBlockId(null);
+     setDropTargetBlockId(null);
+@@ -174,7 +182,12 @@
+       title={`Block ${order + 1}`}
+       className={`bg-white transition-shadow ${isDragActive ? "ring-2 ring-accent/40" : ""}`}
+     >
+-      <div className="space-y-3" onDragOver={(event) => onDragOver(event, blockId)} onDrop={(event) => onDrop(event, order)}>
++      <div
++        aria-label={`Block ${order + 1} container`}
++        className="space-y-3"
++        onDragOver={(event) => onDragOver(event, blockId)}
++        onDrop={(event) => onDrop(event, order)}
++      >
+         <div className="flex items-center justify-end gap-2">
+           <Button
+             aria-label={`Drag block ${order + 1} to reorder`}
+@@ -190,20 +203,26 @@
+             {isCollapsed ? "Expand" : "Collapse"}
+           </Button>
+         </div>
+-        <Input
+-          aria-label={`Block ${order + 1} title`}
+-          placeholder="Block title (e.g. Functional Requirements)"
+-          value={titleDraft}
+-          onChange={(event) => setTitleDraft(event.target.value)}
+-          onBlur={() => onTitleCommit(blockId, titleDraft)}
+-          onKeyDown={(event) => {
+-            if (event.key === "Enter") {
+-              event.preventDefault();
+-              onTitleCommit(blockId, titleDraft);
+-              event.currentTarget.blur();
+-            }
+-          }}
+-        />
++
++        {isCollapsed ? (
++          <p className="rounded-lg border border-zinc-200 bg-zinc-50 px-3 py-2 text-sm font-medium text-zinc-800">{title}</p>
++        ) : (
++          <Input
++            aria-label={`Block ${order + 1} title`}
++            placeholder="Block title (e.g. Functional Requirements)"
++            value={titleDraft}
++            onChange={(event) => setTitleDraft(event.target.value)}
++            onBlur={() => onTitleCommit(blockId, titleDraft)}
++            onKeyDown={(event) => {
++              if (event.key === "Enter") {
++                event.preventDefault();
++                onTitleCommit(blockId, titleDraft);
++                event.currentTarget.blur();
++              }
++            }}
++          />
++        )}
++
+         {isCollapsed ? null : (
+           <MarkdownEditor
+             blockLabel={`Block ${order + 1}`}
+
+
+thinking
+**Running tests and typecheck**
+codex
+All tests pass now. I’m running a quick typecheck to ensure the new page test/util typings are clean before wrapping up.
+exec
+/usr/bin/zsh -lc 'npm run typecheck' in /home/jackson/openclaw/SpecComposer succeeded in 922ms:
+
+> spec-composer@0.1.0 typecheck
+> tsc --noEmit
+
+file update:
+diff --git a/src/features/editor/model/editorStore.test.ts b/src/features/editor/model/editorStore.test.ts
+index 123e4a83e2b09f4801ed3969403fd6556ec02ed1..bb7c8df0bfa55a14ff396a7566763ca9c917df2f
+--- a/src/features/editor/model/editorStore.test.ts
++++ b/src/features/editor/model/editorStore.test.ts
+@@ -78,4 +78,21 @@
+     useEditorStore.getState().clearError();
+     expect(useEditorStore.getState().lastError).toBeUndefined();
+   });
++
++  it("persists collapse state and direct index reordering", () => {
++    useEditorStore.getState().addBlock("intro");
++
++    const secondBlockId = useEditorStore.getState().document.blocks[1]?.id;
++    expect(secondBlockId).toBeTruthy();
++
++    useEditorStore.getState().setBlockCollapsed("intro", true);
++    useEditorStore.getState().moveBlockToIndex(secondBlockId!, 0);
++
++    const { blocks } = useEditorStore.getState().document;
++
++    expect(blocks[0]?.id).toBe(secondBlockId);
++    expect(blocks[1]?.id).toBe("intro");
++    expect(blocks[1]?.isCollapsed).toBe(true);
++    expect(blocks.map((block) => block.order)).toEqual([0, 1]);
++  });
+ });
+diff --git a/src/features/editor/pages/EditorHomePage.test.tsx b/src/features/editor/pages/EditorHomePage.test.tsx
+new file mode 100644
+index 0000000000000000000000000000000000000000..ae9a20692e0e0c557981117f2af7d5c09bd66ca2
+--- /dev/null
++++ b/src/features/editor/pages/EditorHomePage.test.tsx
+@@ -0,0 +1,94 @@
++/** @vitest-environment jsdom */
++
++import "@testing-library/jest-dom/vitest";
++import { cleanup, fireEvent, render, screen } from "@testing-library/react";
++import { afterEach, beforeEach, describe, expect, it } from "vitest";
++
++import { createBlock, createDocument } from "../model/documentModels";
++import { useEditorStore } from "../model/editorStore";
++import { EditorHomePage } from "./EditorHomePage";
++
++function resetEditorStore(): void {
++  useEditorStore.setState({
++    document: createDocument({
++      title: "Untitled Spec",
++      blocks: [
++        createBlock({ id: "intro", order: 0, title: "Introduction", markdown: "Top level overview" }),
++        createBlock({ id: "details", order: 1, title: "Details", markdown: "Detailed requirements" }),
++      ],
++    }),
++    lastError: undefined,
++  });
++}
++
++function createDataTransfer(): DataTransfer {
++  const values = new Map<string, string>();
++
++  return {
++    dropEffect: "move",
++    effectAllowed: "move",
++    files: [] as unknown as FileList,
++    items: [] as unknown as DataTransferItemList,
++    types: [],
++    clearData: (type?: string) => {
++      if (type) {
++        values.delete(type);
++        return;
++      }
++
++      values.clear();
++    },
++    getData: (type: string) => values.get(type) ?? "",
++    setData: (type: string, data: string) => {
++      values.set(type, data);
++    },
++    setDragImage: () => undefined,
++  } as DataTransfer;
++}
++
++describe("EditorHomePage", () => {
++  beforeEach(() => {
++    resetEditorStore();
++  });
++
++  afterEach(() => {
++    cleanup();
++  });
++
++  it("collapses a block to title-only view and expands it back", () => {
++    render(<EditorHomePage />);
++
++    expect(screen.getByLabelText("Block 1 title")).toBeInTheDocument();
++    expect(screen.getByLabelText("Block 1 markdown")).toBeInTheDocument();
++
++    fireEvent.click(screen.getAllByRole("button", { name: "Collapse" })[0]!);
++
++    expect(screen.queryByLabelText("Block 1 title")).not.toBeInTheDocument();
++    expect(screen.queryByLabelText("Block 1 markdown")).not.toBeInTheDocument();
++    expect(screen.getByText("Introduction")).toBeInTheDocument();
++    expect(useEditorStore.getState().document.blocks[0]?.isCollapsed).toBe(true);
++
++    fireEvent.click(screen.getAllByRole("button", { name: "Expand" })[0]!);
++
++    expect(screen.getByLabelText("Block 1 title")).toBeInTheDocument();
++    expect(screen.getByLabelText("Block 1 markdown")).toBeInTheDocument();
++    expect(useEditorStore.getState().document.blocks[0]?.isCollapsed).toBe(false);
++  });
++
++  it("reorders blocks with drag and drop", () => {
++    render(<EditorHomePage />);
++
++    const dragHandle = screen.getByLabelText("Drag block 2 to reorder");
++    const targetContainer = screen.getByLabelText("Block 1 container");
++    const dataTransfer = createDataTransfer();
++
++    fireEvent.dragStart(dragHandle, { dataTransfer });
++    fireEvent.dragOver(targetContainer, { dataTransfer });
++    fireEvent.drop(targetContainer, { dataTransfer });
++    fireEvent.dragEnd(dragHandle, { dataTransfer });
++
++    const orderedBlockIds = useEditorStore.getState().document.blocks.map((block) => block.id);
++    expect(orderedBlockIds).toEqual(["details", "intro"]);
++    expect(useEditorStore.getState().document.blocks.map((block) => block.order)).toEqual([0, 1]);
++  });
++});
+diff --git a/src/features/editor/pages/EditorHomePage.tsx b/src/features/editor/pages/EditorHomePage.tsx
+index 2601f4f4c08e993ee88ee9ba5c57861fec081b3a..c5f0d8509ec57fb38705faa48ca87e2d08558158
+--- a/src/features/editor/pages/EditorHomePage.tsx
++++ b/src/features/editor/pages/EditorHomePage.tsx
+@@ -37,6 +37,7 @@
+   const handleDrop = (event: DragEvent<HTMLElement>, targetIndex: number): void => {
+     event.preventDefault();
+ 
++    // Some browsers/tests can lose the payload during drag operations, so we keep a local fallback.
+     const draggedId = event.dataTransfer.getData("text/plain") || draggedBlockId;
+ 
+     if (!draggedId) {
+@@ -44,6 +45,13 @@
+       return;
+     }
+ 
++    const targetBlock = document.blocks[targetIndex];
++    if (!targetBlock || targetBlock.id === draggedId) {
++      setDraggedBlockId(null);
++      setDropTargetBlockId(null);
++      return;
++    }
++
+     moveBlockToIndex(draggedId, targetIndex);
+     setDraggedBlockId(null);
+     setDropTargetBlockId(null);
+@@ -174,7 +182,12 @@
+       title={`Block ${order + 1}`}
+       className={`bg-white transition-shadow ${isDragActive ? "ring-2 ring-accent/40" : ""}`}
+     >
+-      <div className="space-y-3" onDragOver={(event) => onDragOver(event, blockId)} onDrop={(event) => onDrop(event, order)}>
++      <div
++        aria-label={`Block ${order + 1} container`}
++        className="space-y-3"
++        onDragOver={(event) => onDragOver(event, blockId)}
++        onDrop={(event) => onDrop(event, order)}
++      >
+         <div className="flex items-center justify-end gap-2">
+           <Button
+             aria-label={`Drag block ${order + 1} to reorder`}
+@@ -190,20 +203,26 @@
+             {isCollapsed ? "Expand" : "Collapse"}
+           </Button>
+         </div>
+-        <Input
+-          aria-label={`Block ${order + 1} title`}
+-          placeholder="Block title (e.g. Functional Requirements)"
+-          value={titleDraft}
+-          onChange={(event) => setTitleDraft(event.target.value)}
+-          onBlur={() => onTitleCommit(blockId, titleDraft)}
+-          onKeyDown={(event) => {
+-            if (event.key === "Enter") {
+-              event.preventDefault();
+-              onTitleCommit(blockId, titleDraft);
+-              event.currentTarget.blur();
+-            }
+-          }}
+-        />
++
++        {isCollapsed ? (
++          <p className="rounded-lg border border-zinc-200 bg-zinc-50 px-3 py-2 text-sm font-medium text-zinc-800">{title}</p>
++        ) : (
++          <Input
++            aria-label={`Block ${order + 1} title`}
++            placeholder="Block title (e.g. Functional Requirements)"
++            value={titleDraft}
++            onChange={(event) => setTitleDraft(event.target.value)}
++            onBlur={() => onTitleCommit(blockId, titleDraft)}
++            onKeyDown={(event) => {
++              if (event.key === "Enter") {
++                event.preventDefault();
++                onTitleCommit(blockId, titleDraft);
++                event.currentTarget.blur();
++              }
++            }}
++          />
++        )}
++
+         {isCollapsed ? null : (
+           <MarkdownEditor
+             blockLabel={`Block ${order + 1}`}
+
+
+thinking
+**Confirming final output format**
+codex
+<promise>COMPLETE</promise>
+file update:
+diff --git a/src/features/editor/model/editorStore.test.ts b/src/features/editor/model/editorStore.test.ts
+index 123e4a83e2b09f4801ed3969403fd6556ec02ed1..bb7c8df0bfa55a14ff396a7566763ca9c917df2f
+--- a/src/features/editor/model/editorStore.test.ts
++++ b/src/features/editor/model/editorStore.test.ts
+@@ -78,4 +78,21 @@
+     useEditorStore.getState().clearError();
+     expect(useEditorStore.getState().lastError).toBeUndefined();
+   });
++
++  it("persists collapse state and direct index reordering", () => {
++    useEditorStore.getState().addBlock("intro");
++
++    const secondBlockId = useEditorStore.getState().document.blocks[1]?.id;
++    expect(secondBlockId).toBeTruthy();
++
++    useEditorStore.getState().setBlockCollapsed("intro", true);
++    useEditorStore.getState().moveBlockToIndex(secondBlockId!, 0);
++
++    const { blocks } = useEditorStore.getState().document;
++
++    expect(blocks[0]?.id).toBe(secondBlockId);
++    expect(blocks[1]?.id).toBe("intro");
++    expect(blocks[1]?.isCollapsed).toBe(true);
++    expect(blocks.map((block) => block.order)).toEqual([0, 1]);
++  });
+ });
+diff --git a/src/features/editor/pages/EditorHomePage.test.tsx b/src/features/editor/pages/EditorHomePage.test.tsx
+new file mode 100644
+index 0000000000000000000000000000000000000000..ae9a20692e0e0c557981117f2af7d5c09bd66ca2
+--- /dev/null
++++ b/src/features/editor/pages/EditorHomePage.test.tsx
+@@ -0,0 +1,94 @@
++/** @vitest-environment jsdom */
++
++import "@testing-library/jest-dom/vitest";
++import { cleanup, fireEvent, render, screen } from "@testing-library/react";
++import { afterEach, beforeEach, describe, expect, it } from "vitest";
++
++import { createBlock, createDocument } from "../model/documentModels";
++import { useEditorStore } from "../model/editorStore";
++import { EditorHomePage } from "./EditorHomePage";
++
++function resetEditorStore(): void {
++  useEditorStore.setState({
++    document: createDocument({
++      title: "Untitled Spec",
++      blocks: [
++        createBlock({ id: "intro", order: 0, title: "Introduction", markdown: "Top level overview" }),
++        createBlock({ id: "details", order: 1, title: "Details", markdown: "Detailed requirements" }),
++      ],
++    }),
++    lastError: undefined,
++  });
++}
++
++function createDataTransfer(): DataTransfer {
++  const values = new Map<string, string>();
++
++  return {
++    dropEffect: "move",
++    effectAllowed: "move",
++    files: [] as unknown as FileList,
++    items: [] as unknown as DataTransferItemList,
++    types: [],
++    clearData: (type?: string) => {
++      if (type) {
++        values.delete(type);
++        return;
++      }
++
++      values.clear();
++    },
++    getData: (type: string) => values.get(type) ?? "",
++    setData: (type: string, data: string) => {
++      values.set(type, data);
++    },
++    setDragImage: () => undefined,
++  } as DataTransfer;
++}
++
++describe("EditorHomePage", () => {
++  beforeEach(() => {
++    resetEditorStore();
++  });
++
++  afterEach(() => {
++    cleanup();
++  });
++
++  it("collapses a block to title-only view and expands it back", () => {
++    render(<EditorHomePage />);
++
++    expect(screen.getByLabelText("Block 1 title")).toBeInTheDocument();
++    expect(screen.getByLabelText("Block 1 markdown")).toBeInTheDocument();
++
++    fireEvent.click(screen.getAllByRole("button", { name: "Collapse" })[0]!);
++
++    expect(screen.queryByLabelText("Block 1 title")).not.toBeInTheDocument();
++    expect(screen.queryByLabelText("Block 1 markdown")).not.toBeInTheDocument();
++    expect(screen.getByText("Introduction")).toBeInTheDocument();
++    expect(useEditorStore.getState().document.blocks[0]?.isCollapsed).toBe(true);
++
++    fireEvent.click(screen.getAllByRole("button", { name: "Expand" })[0]!);
++
++    expect(screen.getByLabelText("Block 1 title")).toBeInTheDocument();
++    expect(screen.getByLabelText("Block 1 markdown")).toBeInTheDocument();
++    expect(useEditorStore.getState().document.blocks[0]?.isCollapsed).toBe(false);
++  });
++
++  it("reorders blocks with drag and drop", () => {
++    render(<EditorHomePage />);
++
++    const dragHandle = screen.getByLabelText("Drag block 2 to reorder");
++    const targetContainer = screen.getByLabelText("Block 1 container");
++    const dataTransfer = createDataTransfer();
++
++    fireEvent.dragStart(dragHandle, { dataTransfer });
++    fireEvent.dragOver(targetContainer, { dataTransfer });
++    fireEvent.drop(targetContainer, { dataTransfer });
++    fireEvent.dragEnd(dragHandle, { dataTransfer });
++
++    const orderedBlockIds = useEditorStore.getState().document.blocks.map((block) => block.id);
++    expect(orderedBlockIds).toEqual(["details", "intro"]);
++    expect(useEditorStore.getState().document.blocks.map((block) => block.order)).toEqual([0, 1]);
++  });
++});
+diff --git a/src/features/editor/pages/EditorHomePage.tsx b/src/features/editor/pages/EditorHomePage.tsx
+index 2601f4f4c08e993ee88ee9ba5c57861fec081b3a..c5f0d8509ec57fb38705faa48ca87e2d08558158
+--- a/src/features/editor/pages/EditorHomePage.tsx
++++ b/src/features/editor/pages/EditorHomePage.tsx
+@@ -37,6 +37,7 @@
+   const handleDrop = (event: DragEvent<HTMLElement>, targetIndex: number): void => {
+     event.preventDefault();
+ 
++    // Some browsers/tests can lose the payload during drag operations, so we keep a local fallback.
+     const draggedId = event.dataTransfer.getData("text/plain") || draggedBlockId;
+ 
+     if (!draggedId) {
+@@ -44,6 +45,13 @@
+       return;
+     }
+ 
++    const targetBlock = document.blocks[targetIndex];
++    if (!targetBlock || targetBlock.id === draggedId) {
++      setDraggedBlockId(null);
++      setDropTargetBlockId(null);
++      return;
++    }
++
+     moveBlockToIndex(draggedId, targetIndex);
+     setDraggedBlockId(null);
+     setDropTargetBlockId(null);
+@@ -174,7 +182,12 @@
+       title={`Block ${order + 1}`}
+       className={`bg-white transition-shadow ${isDragActive ? "ring-2 ring-accent/40" : ""}`}
+     >
+-      <div className="space-y-3" onDragOver={(event) => onDragOver(event, blockId)} onDrop={(event) => onDrop(event, order)}>
++      <div
++        aria-label={`Block ${order + 1} container`}
++        className="space-y-3"
++        onDragOver={(event) => onDragOver(event, blockId)}
++        onDrop={(event) => onDrop(event, order)}
++      >
+         <div className="flex items-center justify-end gap-2">
+           <Button
+             aria-label={`Drag block ${order + 1} to reorder`}
+@@ -190,20 +203,26 @@
+             {isCollapsed ? "Expand" : "Collapse"}
+           </Button>
+         </div>
+-        <Input
+-          aria-label={`Block ${order + 1} title`}
+-          placeholder="Block title (e.g. Functional Requirements)"
+-          value={titleDraft}
+-          onChange={(event) => setTitleDraft(event.target.value)}
+-          onBlur={() => onTitleCommit(blockId, titleDraft)}
+-          onKeyDown={(event) => {
+-            if (event.key === "Enter") {
+-              event.preventDefault();
+-              onTitleCommit(blockId, titleDraft);
+-              event.currentTarget.blur();
+-            }
+-          }}
+-        />
++
++        {isCollapsed ? (
++          <p className="rounded-lg border border-zinc-200 bg-zinc-50 px-3 py-2 text-sm font-medium text-zinc-800">{title}</p>
++        ) : (
++          <Input
++            aria-label={`Block ${order + 1} title`}
++            placeholder="Block title (e.g. Functional Requirements)"
++            value={titleDraft}
++            onChange={(event) => setTitleDraft(event.target.value)}
++            onBlur={() => onTitleCommit(blockId, titleDraft)}
++            onKeyDown={(event) => {
++              if (event.key === "Enter") {
++                event.preventDefault();
++                onTitleCommit(blockId, titleDraft);
++                event.currentTarget.blur();
++              }
++            }}
++          />
++        )}
++
+         {isCollapsed ? null : (
+           <MarkdownEditor
+             blockLabel={`Block ${order + 1}`}
+
+tokens used
+61,099
+

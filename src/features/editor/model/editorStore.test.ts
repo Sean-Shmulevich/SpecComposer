@@ -78,4 +78,21 @@ describe("editorStore", () => {
     useEditorStore.getState().clearError();
     expect(useEditorStore.getState().lastError).toBeUndefined();
   });
+
+  it("persists collapse state and direct index reordering", () => {
+    useEditorStore.getState().addBlock("intro");
+
+    const secondBlockId = useEditorStore.getState().document.blocks[1]?.id;
+    expect(secondBlockId).toBeTruthy();
+
+    useEditorStore.getState().setBlockCollapsed("intro", true);
+    useEditorStore.getState().moveBlockToIndex(secondBlockId!, 0);
+
+    const { blocks } = useEditorStore.getState().document;
+
+    expect(blocks[0]?.id).toBe(secondBlockId);
+    expect(blocks[1]?.id).toBe("intro");
+    expect(blocks[1]?.isCollapsed).toBe(true);
+    expect(blocks.map((block) => block.order)).toEqual([0, 1]);
+  });
 });
