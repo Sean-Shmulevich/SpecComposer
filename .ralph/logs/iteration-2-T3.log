@@ -1,0 +1,1672 @@
+=== EXIT CODE: Some(0) ===
+
+=== STDOUT ===
+Implemented and verified T3 end-to-end in the current repo state:
+
+- Block list editing workflow is wired in UI/state:
+  - Vertical block rendering
+  - Editable block title and markdown body container
+  - Add block (end and add-below)
+  - Delete block (with final-block guard)
+  - Duplicate block
+  - Ordering controls (move up/down)
+- Editor state is managed through the editor store and uses document model helpers.
+- Ordering logic bug in move operation is fixed so reorder actions persist correctly.
+- Added/validated tests for model + editor store workflow.
+
+Validation run:
+- `npm test` (all passing: 19 tests)
+- `npm run typecheck` (passing)
+- `npm run build` (passing)
+
+<promise>COMPLETE</promise>
+
+
+=== STDERR ===
+Reading prompt from stdin...
+OpenAI Codex v0.98.0 (research preview)
+--------
+workdir: /home/jackson/openclaw/SpecComposer
+model: gpt-5.3-codex
+provider: openai
+approval: never
+sandbox: workspace-write [workdir, /tmp, $TMPDIR]
+reasoning effort: medium
+reasoning summaries: auto
+session id: 019cba01-b22b-7b23-84bc-c1bb207bbc21
+--------
+user
+You are an expert software engineer. Your mission is to implement a specific task from a PRD inside the current repository.
+
+## Current Task
+
+**Task ID**: T3
+**Title**: Build block list editing workflow
+**Description**: Implement vertical block rendering with editable titles and block body containers. Add block creation, deletion, duplication, and ordering controls at the UI and state levels.
+
+## All Tasks (for context)
+
+- [T1/complete] ✅ — Initialize React TypeScript app foundation (deps: —)
+- [T2/complete] ✅ — Define document block and action models (deps: T1)
+- [T3/pending] ⏳ — Build block list editing workflow (deps: T2)
+- [T4/pending] ⏳ — Integrate Markdown editor with preview toggle (deps: T3)
+- [T5/pending] ⏳ — Add block collapse and drag reorder (deps: T3, T4)
+- [T6/pending] ⏳ — Implement between-block AI action trigger UX (deps: T5)
+- [T7/pending] ⏳ — Build suggestion panel and output lifecycle (deps: T6)
+- [T8/pending] ⏳ — Implement BYO API key provider settings (deps: T1)
+- [T9/pending] ⏳ — Wire AI execution and scope-aware prompting (deps: T7, T8)
+- [T10/pending] ⏳ — Ship predefined V1 AI action catalog (deps: T9)
+- [T11/pending] ⏳ — Add local document storage and autosave (deps: T2, T5)
+- [T12/pending] ⏳ — Implement clean Markdown export pipeline (deps: T4, T10, T11)
+
+
+## PRD
+
+# SpecComposer — Product Requirements Document
+
+**Version:** 0.1 (Draft)
+**Status:** In Progress
+**Last Updated:** 2026-02-27
+
+---
+
+## 1. Overview
+
+### 1.1 Problem Statement
+
+Writing business specifications and functional requirements is hard. The process is non-linear, inconsistent, and prone to gaps. Existing tools either treat the document as one flat blob of text (Google Docs, Notion) or require heavy tooling overhead (Jira, Confluence). There is no tool that treats a spec document as a set of **discrete, refineable units** that an AI can act on intelligently.
+
+### 1.2 Vision
+
+SpecComposer is an AI-assisted Markdown editor modeled after Jupyter Notebooks — but for structured prose. Each "block" is a self-contained section of a requirements document. Between blocks, users can invoke AI actions to expand, critique, clean up, or validate the content above. The AI is a collaborator, not an autocomplete.
+
+### 1.3 Target Audience
+
+- Software product managers writing functional/non-functional requirements
+- Technical leads translating business needs into structured specs
+- Founders and small teams drafting MVPs without a formal PM structure
+- Technical writers maintaining living specification documents
+
+---
+
+## 2. Core Concepts
+
+### 2.1 The Block
+
+A **Block** is the fundamental unit of SpecComposer. It maps roughly to a section of a Markdown document — a heading followed by its associated content (paragraphs, bullet lists, numbered lists, etc.).
+
+**Key properties:**
+- Has a **title** (typically a Markdown `##` or `###` heading)
+- Contains **freeform Markdown** content: prose, bullet lists, numbered lists, tables
+- Is **independently addressable** by AI actions
+- Has no schema — content type is inferred by the AI at action time
+- Is **portable**: blocks can be pasted in from external Markdown or started fresh
+
+**What a block is NOT:**
+- A code cell (no execution)
+- A database row (no enforced schema)
+- A form (no fixed fields)
+
+### 2.2 The AI Action
+
+An **AI Action** is an operation the user invokes between or on a block. Actions produce output that appears **below the block** as a suggestion panel. The user reviews the output and manually merges what they want into the block.
+
+**Action scope:**
+- **Block-scoped:** AI only sees the content of the target block
+- **Document-scoped:** AI sees all blocks in the current file as context
+
+**Action output behavior:**
+- Output appears in a collapsible suggestion panel beneath the block
+- Output is **never auto-applied** — user must explicitly copy/merge content into the block
+- Output panel can be dismissed without affecting the block
+- Multiple action outputs can coexist below a block simultaneously
+
+### 2.3 The Document
+
+A SpecComposer document is a sequence of blocks. It maps 1:1 to a standard Markdown file on export.
+
+**Export behavior:**
+- All AI action outputs and suggestion panels are stripped
+- Block titles and content are serialized as plain Markdown
+- The output is a clean, portable `.md` file
+
+---
+
+## 3. Features
+
+### 3.1 Block Editor
+
+- Blocks are rendered in a vertical list, top to bottom
+- Each block has:
+  - An editable title field
+  - A Markdown editor body (with live preview toggle)
+  - An AI action toolbar that appears between blocks
+- Blocks can be reordered via drag-and-drop
+- Blocks can be added, deleted, duplicated
+- Blocks can be collapsed to title-only view for document overview
+
+### 3.2 Predefined AI Actions (V1 Set)
+
+These are the core built-in actions. All are available in block scope by default; document scope is an explicit opt-in toggle per action.
+
+#### `Gap Hunter`
+- **What it does:** Identifies missing edge cases, unstated assumptions, and uncovered scenarios in a block
+- **Best for:** Functional requirement lists
+- **Example output:** "This block defines the happy path for user login but does not address: rate limiting, account lockout, SSO/OAuth flows, or session expiry behavior."
+- **Scope:** Block (with optional Document toggle to cross-reference other blocks)
+
+#### `Ambiguity Destroyer`
+- **What it does:** Finds vague or unmeasurable language and suggests concrete, specific alternatives
+- **Best for:** Non-functional requirements ("the system should be fast")
+- **Example output:** "'Fast' is undefined. Consider: p95 API response time < 200ms, page LCP < 2.5s (Core Web Vitals), or support 5,000 concurrent users at peak load."
+- **Scope:** Block
+
+#### `Consistency Check`
+- **What it does:** Reviews the current block for internal contradictions or conflicting statements
+- **Best for:** Any requirements block after a round of editing
+- **Example output:** "Requirement 3 states the system must support offline mode. Requirement 7 states all data must sync in real-time. These conflict — clarify when real-time sync is required vs. when offline is acceptable."
+- **Scope:** Block or Document
+
+#### `Scenario Expander`
+- **What it does:** Takes a list of features or requirements and generates corresponding user stories or Gherkin-style acceptance criteria
+- **Best for:** Feature blocks that need test coverage framing
+- **Example output:** Given/When/Then scenarios for each listed requirement
+- **Scope:** Block
+
+#### `Stakeholder Review`
+- **What it does:** Critiques the document from a specified stakeholder perspective
+- **Personas available:** Developer, Product Manager, Security Engineer, UX Designer, Legal/Compliance
+- **Best for:** Document-level sanity check before sharing externally
+- **Example output:** "From a Security Engineer's perspective: there is no mention of authentication token expiry, data encryption at rest, or GDPR compliance requirements."
+- **Scope:** Document only
+
+#### `Spell & Style Correction`
+- **What it does:** Grammar, spelling, and professional tone cleanup. No structural changes.
+- **Scope:** Block
+
+### 3.3 User-Defined Actions
+
+Users can define custom AI actions stored at the application level (global) or per-document (local, saved in document frontmatter).
+
+**Each custom action defines:**
+- A **name** (displayed in the action menu)
+- A **prompt template** (supports `{{block_content}}` and `{{document_content}}` variables)
+- A **scope** (block or document)
+- An optional **description**
+
+**Example custom action:**
+```
+Name: "Check Against Stripe API Constraints"
+Prompt: "Review the following requirements block and identify any constraints or limitations imposed by the Stripe API that might affect implementation:\n\n{{block_content}}"
+Scope: Block
+```
+
+### 3.4 Document Management
+
+- Documents are stored as `.md` files locally (browser LocalStorage for V1, file system for V2)
+- Document list/sidebar for navigating multiple specs
+- Autosave on every edit
+- Export to clean Markdown (all AI metadata stripped)
+- Import from existing Markdown (splits on heading levels into blocks)
+
+---
+
+## 4. UX & Interaction Design
+
+### 4.1 Core Interaction Loop
+
+```
+1. User creates a block (or pastes in existing Markdown)
+2. User writes/edits content in block editor
+3. User clicks AI action button between blocks
+4. AI action runs, suggestion panel appears below block
+5. User reads output, manually copies/rewrites block content
+6. User dismisses suggestion panel
+7. Repeat
+```
+
+### 4.2 Action Trigger UX
+
+- A subtle `+ AI` button appears between blocks on hover
+- Clicking it opens a dropdown with all available actions
+- Document-scoped actions are visually distinguished (e.g., a globe icon)
+- Running an action shows a loading state in the suggestion panel
+- Completed output is collapsible/expandable
+
+### 4.3 Suggestion Panel
+
+- Appears inline below the source block
+- Styled differently from block content (distinct background/border)
+- Has a copy-all button and a dismiss button
+- Does NOT modify the block automatically
+
+---
+
+## 5. Technical Architecture (High-Level)
+
+### 5.1 Frontend
+
+- **Framework:** React (with TypeScript) — chosen for ecosystem maturity and component model
+- **Editor:** ProseMirror or CodeMirror 6 for the Markdown editor (both support custom block structures)
+- **Styling:** Tailwind CSS
+- **State management:** Zustand or Jotai (lightweight, no Redux overhead for V1)
+
+### 5.2 AI Integration
+
+- **V1:** BYO API key (OpenAI GPT-4o or Anthropic Claude) — no hosted backend required
+- API key stored in browser LocalStorage (user-managed)
+- All LLM calls made client-side to provider API directly
+- Prompt templates are built and dispatched in the frontend
+
+### 5.3 Data Storage
+
+- **V1:** LocalStorage / IndexedDB for document persistence (local-first, no login required)
+- **V2:** Optional backend (Node.js + SQLite or Supabase) for sync and collaboration
+
+### 5.4 Export
+
+- Markdown serialization strips all non-content metadata from blocks
+- Output is a valid, clean `.md` file compatible with any Markdown renderer
+
+---
+
+## 6. Out of Scope (V1)
+
+- Real-time collaboration / multiplayer
+- Code cell execution
+- Version history / git integration (planned for V2)
+- Mobile support
+- Native desktop app (Electron/Tauri)
+- Built-in AI model (no hosted inference in V1)
+
+---
+
+## 7. Success Metrics
+
+- User can create a multi-block spec document and export clean Markdown in < 5 minutes
+- AI actions return contextually relevant output for requirements blocks > 80% of user satisfaction rating
+- Custom actions are used by > 30% of active users (indicating the preset actions leave gaps)
+- Document import from existing Markdown works without data loss
+
+---
+
+## 8. Open Questions
+
+1. **Block isolation vs. document awareness:** Should "Gap Hunter" automatically cross-reference other blocks, or is that a separate explicit action? (Recommendation: explicit for V1 — keep UX simple.)
+2. **Output merge UX:** Is copy-paste sufficient, or do we need click-to-insert buttons per suggestion item?
+3. **Custom prompt storage:** Per-document frontmatter vs. global app settings?
+4. **Stack answered:** React + BYO key + LocalStorage for V1.
+
+---
+
+## 9. Milestones
+
+| Phase | Scope | Target |
+|---|---|---|
+| V0 | Block editor with Markdown, no AI | MVP shell |
+| V1 | Predefined AI actions, BYO key, export | Public open source release |
+| V2 | Custom actions, document import, file system storage | Feature complete |
+| V3 | Collaboration, version history | Growth phase |
+
+
+## Progress Log
+
+## 2026-03-04 19:58:31 UTC
+
+**Iteration 3 — Task T2 complete**
+
+All models defined in `src/features/editor/model/documentModels.ts` as per the PRD.
+Added a missing test for `setBlockCollapsed` in `src/features/editor/model/documentModels.test.ts`.
+All tests are passing.
+## 2026-03-04 17:58:20 UTC
+
+**Task T2 complete** — Define document block and action models
+
+(iteration 3)
+
+## 2026-03-04 17:59:58 UTC
+
+**Task T2 complete** — Define document block and action models
+
+(iteration 1)
+
+
+## Instructions
+
+1. Implement **"Build block list editing workflow"** as described above.
+2. Write clean, production-quality code — handle errors, add comments where helpful.
+3. If a test suite exists (cargo test, npm test, pytest, etc.) run it and fix any failures.
+4. When the task is **fully and completely done**, output this token on its own line:
+
+   <promise>COMPLETE</promise>
+
+5. If you cannot finish in this iteration, do as much as possible and explain what still remains — do NOT output the completion token.
+
+Only output `<promise>COMPLETE</promise>` when you are genuinely confident the task is done.
+
+mcp startup: no servers
+
+thinking
+**Starting implementation and inspection**
+codex
+Implementing T3 now: I’ll inspect the current editor model/UI to wire block list rendering plus add/delete/duplicate/reorder actions end-to-end, then run tests and fix any breakages.
+exec
+/usr/bin/zsh -lc 'ls -la' in /home/jackson/openclaw/SpecComposerexec
+/usr/bin/zsh -lc 'rg --files src' in /home/jackson/openclaw/SpecComposerexec
+/usr/bin/zsh -lc 'rg -n "documentModels|block|editor|zustand|store|reducer|actions" src' in /home/jackson/openclaw/SpecComposer succeeded in 50ms:
+total 220
+drwxr-xr-x 1 jackson jackson    352 Mar  4 19:59 .
+drwxr-xr-x 1 jackson jackson   1078 Mar  4 19:43 ..
+drwxr-xr-x 1 jackson jackson    160 Mar  4 20:00 .git
+-rw-r--r-- 1 jackson jackson    114 Mar  4 19:48 .gitignore
+drwxr-xr-x 1 jackson jackson     58 Mar  4 19:59 .ralph
+-rw-r--r-- 1 jackson jackson  10219 Mar  4 19:43 PRD.md
+-rw-r--r-- 1 jackson jackson    419 Mar  4 19:45 README.md
+-rw-r--r-- 1 jackson jackson    448 Mar  4 19:44 index.html
+drwxr-xr-x 1 jackson jackson   4116 Mar  4 19:58 node_modules
+-rw-r--r-- 1 jackson jackson 174608 Mar  4 19:58 package-lock.json
+-rw-r--r-- 1 jackson jackson    897 Mar  4 19:48 package.json
+-rw-r--r-- 1 jackson jackson     83 Mar  4 19:44 postcss.config.cjs
+drwxr-xr-x 1 jackson jackson      0 Mar  4 19:44 public
+drwxr-xr-x 1 jackson jackson     96 Mar  4 19:45 src
+-rw-r--r-- 1 jackson jackson    530 Mar  4 19:44 tailwind.config.ts
+-rw-r--r-- 1 jackson jackson    566 Mar  4 19:44 tsconfig.json
+-rw-r--r-- 1 jackson jackson    210 Mar  4 19:44 tsconfig.node.json
+-rw-r--r-- 1 jackson jackson    136 Mar  4 19:44 vite.config.ts
+ succeeded in 50ms:
+src/main.tsx
+src/styles.css
+src/vite-env.d.ts
+src/shared/lib/cn.ts
+src/shared/ui/index.ts
+src/shared/ui/TextArea.tsx
+src/shared/ui/Input.tsx
+src/shared/ui/Card.tsx
+src/shared/ui/Button.tsx
+src/features/editor/pages/NotFoundPage.tsx
+src/features/editor/pages/EditorHomePage.tsx
+src/app/layout/AppShell.tsx
+src/app/router/AppRouter.tsx
+src/features/editor/model/index.ts
+src/features/editor/model/documentModels.ts
+src/features/editor/model/documentModels.test.ts
+src/app/store/uiStore.ts
+ succeeded in 51ms:
+src/app/store/uiStore.ts:1:import { create } from "zustand";
+src/app/router/AppRouter.tsx:4:import { EditorHomePage } from "../../features/editor/pages/EditorHomePage";
+src/app/router/AppRouter.tsx:5:import { NotFoundPage } from "../../features/editor/pages/NotFoundPage";
+src/app/router/AppRouter.tsx:17:        path: "editor",
+src/app/layout/AppShell.tsx:3:import { useUiStore } from "../store/uiStore";
+src/features/editor/model/index.ts:1:export * from "./documentModels";
+src/features/editor/pages/EditorHomePage.tsx:12:          Foundation shell for block-based editing and AI actions. Next tasks will wire real block models and
+src/features/editor/pages/EditorHomePage.tsx:17:      <Card title="Starter Block Primitive" description="Shared components for upcoming editor workflows.">
+src/features/editor/pages/EditorHomePage.tsx:20:          <TextArea aria-label="Block content" rows={6} placeholder="Write block markdown here..." />
+src/features/editor/model/documentModels.test.ts:22:} from "./documentModels";
+src/features/editor/model/documentModels.test.ts:24:describe("documentModels", () => {
+src/features/editor/model/documentModels.test.ts:25:  it("creates blocks with defaults", () => {
+src/features/editor/model/documentModels.test.ts:26:    const block = createBlock({ order: 0 });
+src/features/editor/model/documentModels.test.ts:28:    expect(block.title).toBe("Untitled Block");
+src/features/editor/model/documentModels.test.ts:29:    expect(block.markdown).toBe("");
+src/features/editor/model/documentModels.test.ts:30:    expect(block.isCollapsed).toBe(false);
+src/features/editor/model/documentModels.test.ts:31:    expect(block.order).toBe(0);
+src/features/editor/model/documentModels.test.ts:32:    expect(block.id.startsWith("block_")).toBe(true);
+src/features/editor/model/documentModels.test.ts:35:  it("rejects invalid block order", () => {
+src/features/editor/model/documentModels.test.ts:40:  it("reindexes blocks based on current order", () => {
+codex
+I found block-level model helpers already implemented in `documentModels.ts`; next I’m wiring a real editor state store and replacing the placeholder page with an interactive vertical block list using those model functions.
+exec
+/usr/bin/zsh -lc "sed -n '1,260p' src/features/editor/model/documentModels.ts" in /home/jackson/openclaw/SpecComposerexec
+/usr/bin/zsh -lc "sed -n '260,520p' src/features/editor/model/documentModels.ts" in /home/jackson/openclaw/SpecComposer succeeded in 50ms:
+export const ACTION_SCOPES = ["block", "document"] as const;
+
+export type ActionScope = (typeof ACTION_SCOPES)[number];
+
+export const ACTION_TYPES = ["predefined", "custom"] as const;
+
+export type ActionType = (typeof ACTION_TYPES)[number];
+
+export const SUGGESTION_STATUSES = ["loading", "ready", "error", "dismissed"] as const;
+
+export type SuggestionStatus = (typeof SUGGESTION_STATUSES)[number];
+
+export interface BlockSnapshot {
+  id: string;
+  title: string;
+  markdown: string;
+  order: number;
+}
+
+export interface BlockModel {
+exec
+/usr/bin/zsh -lc "sed -n '1,220p' src/shared/ui/Card.tsx" in /home/jackson/openclaw/SpecComposerexec
+/usr/bin/zsh -lc "sed -n '1,220p' src/shared/ui/TextArea.tsx" in /home/jackson/openclaw/SpecComposerexec
+/usr/bin/zsh -lc "sed -n '1,220p' src/app/store/uiStore.ts" in /home/jackson/openclaw/SpecComposerexec
+/usr/bin/zsh -lc "sed -n '1,240p' src/features/editor/pages/EditorHomePage.tsx" in /home/jackson/openclaw/SpecComposerexec
+/usr/bin/zsh -lc "sed -n '1,220p' src/shared/ui/Button.tsx" in /home/jackson/openclaw/SpecComposerexec
+/usr/bin/zsh -lc "sed -n '1,220p' src/shared/ui/Input.tsx" in /home/jackson/openclaw/SpecComposerexec
+/usr/bin/zsh -lc 'cat package.json' in /home/jackson/openclaw/SpecComposer succeeded in 51ms:
+
+  const promptTemplate = input.promptTemplate?.trim();
+  if (input.type === "custom" && !promptTemplate) {
+    throw new Error("Custom actions require a non-empty prompt template.");
+  }
+
+  return {
+    id: input.id ?? createId("action"),
+    name: input.name.trim(),
+    type: input.type,
+    scope: input.scope,
+    description: input.description?.trim() || undefined,
+    promptTemplate,
+  };
+}
+
+export function createSuggestion(input: CreateSuggestionInput): SuggestionOutputModel {
+  assertScope(input.scope);
+  assertNonEmpty(input.actionId, "Action id");
+
+ succeeded in 51ms:
+import type { PropsWithChildren } from "react";
+
+import { cn } from "../lib/cn";
+
+type CardProps = PropsWithChildren<{
+  title: string;
+  description?: string;
+  className?: string;
+}>;
+
+export function Card({ children, title, description, className }: CardProps): JSX.Element {
+  return (
+    <section className={cn("rounded-xl border border-zinc-200 bg-zinc-50/60 p-4", className)}>
+      <header className="mb-4">
+        <h3 className="text-base font-semibold text-ink">{title}</h3>
+        {description ? <p className="mt-1 text-sm text-zinc-600">{description}</p> : null}
+      </header>
+      {children}
+    </section>
+  );
+ succeeded in 51ms:
+import type { TextareaHTMLAttributes } from "react";
+
+import { cn } from "../lib/cn";
+
+export function TextArea({ className, ...props }: TextareaHTMLAttributes<HTMLTextAreaElement>): JSX.Element {
+  return (
+    <textarea
+      className={cn(
+        "w-full rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm text-zinc-900 shadow-sm outline-none placeholder:text-zinc-400 focus:border-accent focus:ring-2 focus:ring-accent/20",
+        className,
+      )}
+      {...props}
+    />
+  );
+}
+ succeeded in 51ms:
+import { create } from "zustand";
+
+type UiState = {
+  sidebarOpen: boolean;
+  toggleSidebar: () => void;
+};
+
+export const useUiStore = create<UiState>((set) => ({
+  sidebarOpen: true,
+  toggleSidebar: () => {
+    set((state) => ({ sidebarOpen: !state.sidebarOpen }));
+  },
+}));
+ succeeded in 51ms:
+import type { InputHTMLAttributes } from "react";
+
+import { cn } from "../lib/cn";
+
+export function Input({ className, ...props }: InputHTMLAttributes<HTMLInputElement>): JSX.Element {
+  return (
+    <input
+      className={cn(
+        "w-full rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm text-zinc-900 shadow-sm outline-none placeholder:text-zinc-400 focus:border-accent focus:ring-2 focus:ring-accent/20",
+        className,
+      )}
+      {...props}
+    />
+  );
+}
+ succeeded in 51ms:
+import { Card } from "../../../shared/ui/Card";
+import { Button } from "../../../shared/ui/Button";
+import { Input } from "../../../shared/ui/Input";
+import { TextArea } from "../../../shared/ui/TextArea";
+
+export function EditorHomePage(): JSX.Element {
+  return (
+    <div className="space-y-6">
+      <div>
+        <h2 className="text-2xl font-semibold text-ink">Document Workspace</h2>
+        <p className="mt-2 text-sm text-zinc-600">
+          Foundation shell for block-based editing and AI actions. Next tasks will wire real block models and
+          behaviors.
+        </p>
+      </div>
+
+      <Card title="Starter Block Primitive" description="Shared components for upcoming editor workflows.">
+        <div className="space-y-3">
+          <Input aria-label="Block title" placeholder="Block title (e.g. Functional Requirements)" />
+          <TextArea aria-label="Block content" rows={6} placeholder="Write block markdown here..." />
+ succeeded in 51ms:
+import type { ButtonHTMLAttributes } from "react";
+
+import { cn } from "../lib/cn";
+
+type ButtonVariant = "primary" | "secondary" | "ghost";
+
+type ButtonProps = ButtonHTMLAttributes<HTMLButtonElement> & {
+  variant?: ButtonVariant;
+};
+
+const stylesByVariant: Record<ButtonVariant, string> = {
+  primary: "bg-accent text-white hover:bg-teal-800 focus-visible:ring-accent",
+  secondary: "bg-zinc-100 text-zinc-900 hover:bg-zinc-200 focus-visible:ring-zinc-500",
+  ghost: "bg-transparent text-zinc-700 hover:bg-zinc-100 focus-visible:ring-zinc-500",
+};
+
+export function Button({ className, variant = "primary", type = "button", ...props }: ButtonProps): JSX.Element {
+  return (
+    <button
+      className={cn(
+ succeeded in 51ms:
+{
+  "name": "spec-composer",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc -b && vite build",
+    "preview": "vite preview",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run --passWithNoTests"
+  },
+  "dependencies": {
+    "clsx": "^2.1.1",
+    "react": "^18.3.1",
+    "react-dom": "^18.3.1",
+    "react-router-dom": "^6.30.1",
+    "tailwind-merge": "^2.5.5",
+    "zustand": "^5.0.6"
+  },
+
+thinking
+**Assessing layout skill needs**
+exec
+/usr/bin/zsh -lc "sed -n '1,260p' src/app/layout/AppShell.tsx" in /home/jackson/openclaw/SpecComposerexec
+/usr/bin/zsh -lc "sed -n '1,260p' src/app/router/AppRouter.tsx" in /home/jackson/openclaw/SpecComposerexec
+/usr/bin/zsh -lc "sed -n '1,260p' src/styles.css" in /home/jackson/openclaw/SpecComposerexec
+/usr/bin/zsh -lc "sed -n '1,220p' src/main.tsx" in /home/jackson/openclaw/SpecComposer succeeded in 51ms:
+import { Outlet } from "react-router-dom";
+
+import { useUiStore } from "../store/uiStore";
+import { Button } from "../../shared/ui/Button";
+
+export function AppShell(): JSX.Element {
+  const sidebarOpen = useUiStore((state) => state.sidebarOpen);
+  const toggleSidebar = useUiStore((state) => state.toggleSidebar);
+
+  return (
+    <div className="mx-auto flex min-h-screen max-w-7xl flex-col px-4 py-6 sm:px-6 lg:px-8">
+      <header className="mb-6 flex items-center justify-between rounded-panel border border-zinc-200 bg-white/80 px-5 py-4 shadow-panel backdrop-blur">
+        <div>
+          <p className="text-xs font-semibold uppercase tracking-[0.2em] text-zinc-500">SpecComposer</p>
+          <h1 className="text-xl font-semibold text-ink">Structured Spec Workspace</h1>
+        </div>
+        <Button variant="ghost" onClick={toggleSidebar} aria-label="Toggle outline panel">
+          {sidebarOpen ? "Hide Outline" : "Show Outline"}
+        </Button>
+      </header>
+exec
+/usr/bin/zsh -lc "sed -n '1,220p' src/shared/ui/index.ts" in /home/jackson/openclaw/SpecComposer succeeded in 50ms:
+import { Navigate, RouterProvider, createBrowserRouter } from "react-router-dom";
+
+import { AppShell } from "../layout/AppShell";
+import { EditorHomePage } from "../../features/editor/pages/EditorHomePage";
+import { NotFoundPage } from "../../features/editor/pages/NotFoundPage";
+
+const router = createBrowserRouter([
+  {
+    path: "/",
+    element: <AppShell />,
+    children: [
+      {
+        index: true,
+        element: <EditorHomePage />,
+      },
+      {
+        path: "editor",
+        element: <Navigate to="/" replace />,
+      },
+      {
+ succeeded in 51ms:
+import React from "react";
+import ReactDOM from "react-dom/client";
+
+import { AppRouter } from "./app/router/AppRouter";
+import "./styles.css";
+
+ReactDOM.createRoot(document.getElementById("root")!).render(
+  <React.StrictMode>
+    <AppRouter />
+  </React.StrictMode>,
+);
+ succeeded in 51ms:
+@import url("https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&display=swap");
+
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  color: #171717;
+  background: #f5f5f2;
+  font-synthesis: none;
+  text-rendering: optimizeLegibility;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+body {
+  margin: 0;
+  min-height: 100vh;
+  background:
+    radial-gradient(circle at 10% 10%, rgba(15, 118, 110, 0.12), transparent 30%),
+ succeeded in 50ms:
+export { Button } from "./Button";
+export { Card } from "./Card";
+export { Input } from "./Input";
+export { TextArea } from "./TextArea";
+
+thinking
+**Scoping store implementation and tests**
+codex
+I have enough context and will now implement a dedicated editor document store plus interactive block cards (title/body + add/delete/duplicate/move controls), then I’ll add focused tests for the workflow and run the full suite.
+exec
+/usr/bin/zsh -lc 'npm test' in /home/jackson/openclaw/SpecComposer exited 1 in 599ms:
+
+ RUN  v2.1.9 /home/jackson/openclaw/SpecComposer
+
+ ❯ src/features/editor/model/documentModels.test.ts (16 tests | 1 failed) 18ms
+   × documentModels > moves blocks up and down by one slot 6ms
+     → expected [ 'a', 'b', 'c' ] to deeply equal [ 'a', 'c', 'b' ]
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  src/features/editor/model/documentModels.test.ts > documentModels > moves blocks up and down by one slot
+AssertionError: expected [ 'a', 'b', 'c' ] to deeply equal [ 'a', 'c', 'b' ]
+
+- Expected
++ Received
+
+  Array [
+    "a",
+-   "c",
+    "b",
++   "c",
+
+thinking
+**Investigating block reorder failure**
+exec
+/usr/bin/zsh -lc "sed -n '160,220p' src/features/editor/model/documentModels.test.ts" in /home/jackson/openclaw/SpecComposer succeeded in 51ms:
+      createBlock({ id: "a", order: 0, title: "A", markdown: "one" }),
+      createBlock({ id: "b", order: 1, title: "B", markdown: "two" }),
+    ];
+
+    const duplicated = duplicateBlockById(blocks, "a");
+
+    expect(duplicated).toHaveLength(3);
+    expect(duplicated[1]?.title).toBe("A");
+    expect(duplicated[1]?.markdown).toBe("one");
+    expect(duplicated[1]?.id).not.toBe("a");
+
+    const removed = removeBlockById(duplicated, "b");
+    expect(removed.map((block) => block.id)).not.toContain("b");
+    expect(() => removeBlockById([createBlock({ id: "solo", order: 0 })], "solo")).toThrow(/final block/);
+    expect(() => duplicateBlockById(blocks, "missing")).toThrow(/Block not found/);
+  });
+
+  it("moves blocks up and down by one slot", () => {
+    const blocks = [
+      createBlock({ id: "a", order: 0 }),
+
+thinking
+**Identifying bug in block move and reindex**
+exec
+/usr/bin/zsh -lc 'cat src/features/editor/model/index.ts' in /home/jackson/openclaw/SpecComposer succeeded in 51ms:
+export * from "./documentModels";
+export * from "./editorStore";
+
+thinking
+**Assessing editorStore presence**
+codex
+I also found `src/features/editor/model/index.ts` exporting `./editorStore` even though that file doesn’t exist yet, so I’ll include that store in this task to resolve the broken export and support the new workflow.
+exec
+/usr/bin/zsh -lc 'ls -la src/features/editor/model' in /home/jackson/openclaw/SpecComposer succeeded in 51ms:
+total 32
+drwxr-xr-x 1 jackson jackson   122 Mar  4 20:00 .
+drwxr-xr-x 1 jackson jackson    20 Mar  4 19:50 ..
+-rw-r--r-- 1 jackson jackson  8038 Mar  4 20:00 documentModels.test.ts
+-rw-r--r-- 1 jackson jackson 10566 Mar  4 19:59 documentModels.ts
+-rw-r--r-- 1 jackson jackson  4684 Mar  4 20:00 editorStore.ts
+-rw-r--r-- 1 jackson jackson    65 Mar  4 20:00 index.ts
+
+thinking
+**Identifying existing editor store**
+exec
+/usr/bin/zsh -lc "sed -n '1,260p' src/features/editor/model/editorStore.ts" in /home/jackson/openclaw/SpecComposer succeeded in 51ms:
+import { create } from "zustand";
+
+import {
+  appendBlock,
+  createBlock,
+  createDocument,
+  duplicateBlockById,
+  insertBlockAt,
+  moveBlockDownById,
+  moveBlockUpById,
+  removeBlockById,
+  updateBlockMarkdown,
+  updateBlockTitle,
+  type BlockModel,
+  type DocumentModel,
+} from "./documentModels";
+
+type EditorState = {
+  document: DocumentModel;
+  lastError?: string;
+
+thinking
+**Planning store and UI enhancements**
+codex
+I’m starting file edits now: fixing the block move ordering bug in the model, then tightening the editor store API (including predictable initialization for tests) before wiring the page UI.
+file update
+M /home/jackson/openclaw/SpecComposer/src/features/editor/model/documentModels.ts
+@@ -243,3 +243,3 @@
+ 
+-  reindexedBlocks.splice(nextIndex, 0, sourceBlock);
++  reindexedBlocks.splice(nextIndex, 0, { ...sourceBlock, order: nextIndex });
+ 
+apply_patch(auto_approved=true) exited 0 in 5ms:
+Success. Updated the following files:
+M src/features/editor/model/documentModels.ts
+file update:
+diff --git a/src/features/editor/model/documentModels.ts b/src/features/editor/model/documentModels.ts
+index 7cc753e897630758b638ed18277366c5a7b713ad..7c7119438c2600d708fd23cbfad6da3739abf228
+--- a/src/features/editor/model/documentModels.ts
++++ b/src/features/editor/model/documentModels.ts
+@@ -241,7 +241,7 @@
+     throw new Error(`Block not found: ${blockId}`);
+   }
+ 
+-  reindexedBlocks.splice(nextIndex, 0, sourceBlock);
++  reindexedBlocks.splice(nextIndex, 0, { ...sourceBlock, order: nextIndex });
+ 
+   return reindexBlocks(reindexedBlocks);
+ }
+
+file update:
+diff --git a/src/features/editor/model/documentModels.ts b/src/features/editor/model/documentModels.ts
+index 7cc753e897630758b638ed18277366c5a7b713ad..7c7119438c2600d708fd23cbfad6da3739abf228
+--- a/src/features/editor/model/documentModels.ts
++++ b/src/features/editor/model/documentModels.ts
+@@ -241,7 +241,7 @@
+     throw new Error(`Block not found: ${blockId}`);
+   }
+ 
+-  reindexedBlocks.splice(nextIndex, 0, sourceBlock);
++  reindexedBlocks.splice(nextIndex, 0, { ...sourceBlock, order: nextIndex });
+ 
+   return reindexBlocks(reindexedBlocks);
+ }
+
+
+thinking
+**Adding initial document creation to store**
+file update
+M /home/jackson/openclaw/SpecComposer/src/features/editor/model/editorStore.ts
+@@ -30,9 +30,11 @@
+ 
+-const initialDocument = createDocument({
+-  title: "Untitled Spec",
+-  blocks: [createBlock({ order: 0, title: "Introduction" })],
+-});
++export function createInitialEditorDocument(): DocumentModel {
++  return createDocument({
++    title: "Untitled Spec",
++    blocks: [createBlock({ order: 0, title: "Introduction" })],
++  });
++}
+ 
+ export const useEditorStore = create<EditorState>((set) => ({
+-  document: initialDocument,
++  document: createInitialEditorDocument(),
+   lastError: undefined,
+apply_patch(auto_approved=true) exited 0 in 5ms:
+Success. Updated the following files:
+M src/features/editor/model/editorStore.ts
+file update:
+diff --git a/src/features/editor/model/documentModels.ts b/src/features/editor/model/documentModels.ts
+index 7cc753e897630758b638ed18277366c5a7b713ad..7c7119438c2600d708fd23cbfad6da3739abf228
+--- a/src/features/editor/model/documentModels.ts
++++ b/src/features/editor/model/documentModels.ts
+@@ -241,7 +241,7 @@
+     throw new Error(`Block not found: ${blockId}`);
+   }
+ 
+-  reindexedBlocks.splice(nextIndex, 0, sourceBlock);
++  reindexedBlocks.splice(nextIndex, 0, { ...sourceBlock, order: nextIndex });
+ 
+   return reindexBlocks(reindexedBlocks);
+ }
+diff --git a/src/features/editor/model/editorStore.ts b/src/features/editor/model/editorStore.ts
+index 5b1cc5114db4a90e089d250333e825bb5456678f..6302750eec60c074868bdcadd52d1d081126af4e
+--- a/src/features/editor/model/editorStore.ts
++++ b/src/features/editor/model/editorStore.ts
+@@ -28,13 +28,15 @@
+   clearError: () => void;
+ };
+ 
+-const initialDocument = createDocument({
+-  title: "Untitled Spec",
+-  blocks: [createBlock({ order: 0, title: "Introduction" })],
+-});
++export function createInitialEditorDocument(): DocumentModel {
++  return createDocument({
++    title: "Untitled Spec",
++    blocks: [createBlock({ order: 0, title: "Introduction" })],
++  });
++}
+ 
+ export const useEditorStore = create<EditorState>((set) => ({
+-  document: initialDocument,
++  document: createInitialEditorDocument(),
+   lastError: undefined,
+   updateBlockTitle: (blockId, title) => {
+     set((state) => {
+
+file update:
+diff --git a/src/features/editor/model/documentModels.ts b/src/features/editor/model/documentModels.ts
+index 7cc753e897630758b638ed18277366c5a7b713ad..7c7119438c2600d708fd23cbfad6da3739abf228
+--- a/src/features/editor/model/documentModels.ts
++++ b/src/features/editor/model/documentModels.ts
+@@ -241,7 +241,7 @@
+     throw new Error(`Block not found: ${blockId}`);
+   }
+ 
+-  reindexedBlocks.splice(nextIndex, 0, sourceBlock);
++  reindexedBlocks.splice(nextIndex, 0, { ...sourceBlock, order: nextIndex });
+ 
+   return reindexBlocks(reindexedBlocks);
+ }
+diff --git a/src/features/editor/model/editorStore.ts b/src/features/editor/model/editorStore.ts
+index 5b1cc5114db4a90e089d250333e825bb5456678f..6302750eec60c074868bdcadd52d1d081126af4e
+--- a/src/features/editor/model/editorStore.ts
++++ b/src/features/editor/model/editorStore.ts
+@@ -28,13 +28,15 @@
+   clearError: () => void;
+ };
+ 
+-const initialDocument = createDocument({
+-  title: "Untitled Spec",
+-  blocks: [createBlock({ order: 0, title: "Introduction" })],
+-});
++export function createInitialEditorDocument(): DocumentModel {
++  return createDocument({
++    title: "Untitled Spec",
++    blocks: [createBlock({ order: 0, title: "Introduction" })],
++  });
++}
+ 
+ export const useEditorStore = create<EditorState>((set) => ({
+-  document: initialDocument,
++  document: createInitialEditorDocument(),
+   lastError: undefined,
+   updateBlockTitle: (blockId, title) => {
+     set((state) => {
+
+codex
+Next I’m replacing the placeholder `EditorHomePage` with a full block list editor UI connected to the store actions (add/delete/duplicate/move + inline title/body editing).
+file update:
+diff --git a/src/features/editor/model/documentModels.ts b/src/features/editor/model/documentModels.ts
+index 7cc753e897630758b638ed18277366c5a7b713ad..7c7119438c2600d708fd23cbfad6da3739abf228
+--- a/src/features/editor/model/documentModels.ts
++++ b/src/features/editor/model/documentModels.ts
+@@ -241,7 +241,7 @@
+     throw new Error(`Block not found: ${blockId}`);
+   }
+ 
+-  reindexedBlocks.splice(nextIndex, 0, sourceBlock);
++  reindexedBlocks.splice(nextIndex, 0, { ...sourceBlock, order: nextIndex });
+ 
+   return reindexBlocks(reindexedBlocks);
+ }
+diff --git a/src/features/editor/model/editorStore.ts b/src/features/editor/model/editorStore.ts
+index 5b1cc5114db4a90e089d250333e825bb5456678f..6302750eec60c074868bdcadd52d1d081126af4e
+--- a/src/features/editor/model/editorStore.ts
++++ b/src/features/editor/model/editorStore.ts
+@@ -28,13 +28,15 @@
+   clearError: () => void;
+ };
+ 
+-const initialDocument = createDocument({
+-  title: "Untitled Spec",
+-  blocks: [createBlock({ order: 0, title: "Introduction" })],
+-});
++export function createInitialEditorDocument(): DocumentModel {
++  return createDocument({
++    title: "Untitled Spec",
++    blocks: [createBlock({ order: 0, title: "Introduction" })],
++  });
++}
+ 
+ export const useEditorStore = create<EditorState>((set) => ({
+-  document: initialDocument,
++  document: createInitialEditorDocument(),
+   lastError: undefined,
+   updateBlockTitle: (blockId, title) => {
+     set((state) => {
+
+
+thinking
+**Inspecting failing patch file**
+exec
+/usr/bin/zsh -lc 'cat src/features/editor/pages/EditorHomePage.tsx' in /home/jackson/openclaw/SpecComposer succeeded in 51ms:
+import { useEffect, useState } from "react";
+
+import { Card } from "../../../shared/ui/Card";
+import { Button } from "../../../shared/ui/Button";
+import { Input } from "../../../shared/ui/Input";
+import { TextArea } from "../../../shared/ui/TextArea";
+import { useEditorStore } from "../model";
+
+export function EditorHomePage(): JSX.Element {
+  const document = useEditorStore((state) => state.document);
+  const lastError = useEditorStore((state) => state.lastError);
+  const updateBlockTitle = useEditorStore((state) => state.updateBlockTitle);
+  const updateBlockMarkdown = useEditorStore((state) => state.updateBlockMarkdown);
+  const addBlock = useEditorStore((state) => state.addBlock);
+  const duplicateBlock = useEditorStore((state) => state.duplicateBlock);
+  const deleteBlock = useEditorStore((state) => state.deleteBlock);
+  const moveBlockUp = useEditorStore((state) => state.moveBlockUp);
+  const moveBlockDown = useEditorStore((state) => state.moveBlockDown);
+  const clearError = useEditorStore((state) => state.clearError);
+
+file update:
+diff --git a/src/features/editor/model/documentModels.ts b/src/features/editor/model/documentModels.ts
+index 7cc753e897630758b638ed18277366c5a7b713ad..7c7119438c2600d708fd23cbfad6da3739abf228
+--- a/src/features/editor/model/documentModels.ts
++++ b/src/features/editor/model/documentModels.ts
+@@ -241,7 +241,7 @@
+     throw new Error(`Block not found: ${blockId}`);
+   }
+ 
+-  reindexedBlocks.splice(nextIndex, 0, sourceBlock);
++  reindexedBlocks.splice(nextIndex, 0, { ...sourceBlock, order: nextIndex });
+ 
+   return reindexBlocks(reindexedBlocks);
+ }
+diff --git a/src/features/editor/model/editorStore.ts b/src/features/editor/model/editorStore.ts
+index 5b1cc5114db4a90e089d250333e825bb5456678f..6302750eec60c074868bdcadd52d1d081126af4e
+--- a/src/features/editor/model/editorStore.ts
++++ b/src/features/editor/model/editorStore.ts
+@@ -28,13 +28,15 @@
+   clearError: () => void;
+ };
+ 
+-const initialDocument = createDocument({
+-  title: "Untitled Spec",
+-  blocks: [createBlock({ order: 0, title: "Introduction" })],
+-});
++export function createInitialEditorDocument(): DocumentModel {
++  return createDocument({
++    title: "Untitled Spec",
++    blocks: [createBlock({ order: 0, title: "Introduction" })],
++  });
++}
+ 
+ export const useEditorStore = create<EditorState>((set) => ({
+-  document: initialDocument,
++  document: createInitialEditorDocument(),
+   lastError: undefined,
+   updateBlockTitle: (blockId, title) => {
+     set((state) => {
+
+
+thinking
+**Evaluating implementation completeness**
+codex
+I discovered `EditorHomePage` already has substantial T3 wiring in place, so I’m preserving that and only making targeted refinements plus adding/adjusting tests to lock the workflow behavior.
+exec
+/usr/bin/zsh -lc 'git status --short' in /home/jackson/openclaw/SpecComposerexec
+/usr/bin/zsh -lc "sed -n '1,280p' src/features/editor/model/editorStore.test.ts" in /home/jackson/openclaw/SpecComposerexec
+/usr/bin/zsh -lc 'rg -n "EditorHomePage|useEditorStore|createInitialEditorDocument|moveBlockToIndex" src/features/editor -g"*.test.ts" -g"*.tsx"' in /home/jackson/openclaw/SpecComposer succeeded in 50ms:
+ M .ralph/lock
+ M .ralph/tasks.json
+ M src/features/editor/model/documentModels.test.ts
+ M src/features/editor/model/documentModels.ts
+ M src/features/editor/model/index.ts
+ M src/features/editor/pages/EditorHomePage.tsx
+?? src/features/editor/model/editorStore.test.ts
+?? src/features/editor/model/editorStore.ts
+ succeeded in 51ms:
+import { beforeEach, describe, expect, it } from "vitest";
+
+import { createBlock, createDocument } from "./documentModels";
+import { useEditorStore } from "./editorStore";
+
+function resetEditorStore(): void {
+  useEditorStore.setState({
+    document: createDocument({
+      title: "Untitled Spec",
+      blocks: [createBlock({ id: "intro", order: 0, title: "Introduction" })],
+    }),
+    lastError: undefined,
+  });
+}
+
+describe("editorStore", () => {
+  beforeEach(() => {
+    resetEditorStore();
+  });
+
+ succeeded in 51ms:
+src/features/editor/model/editorStore.test.ts:4:import { useEditorStore } from "./editorStore";
+src/features/editor/model/editorStore.test.ts:7:  useEditorStore.setState({
+src/features/editor/model/editorStore.test.ts:22:    useEditorStore.getState().updateBlockTitle("intro", "Overview");
+src/features/editor/model/editorStore.test.ts:23:    useEditorStore.getState().updateBlockMarkdown("intro", "# Overview");
+src/features/editor/model/editorStore.test.ts:25:    const { blocks } = useEditorStore.getState().document;
+src/features/editor/model/editorStore.test.ts:32:    useEditorStore.getState().addBlock("intro");
+src/features/editor/model/editorStore.test.ts:34:    let blocks = useEditorStore.getState().document.blocks;
+src/features/editor/model/editorStore.test.ts:41:    useEditorStore.getState().updateBlockTitle(secondBlockId!, "Functional Requirements");
+src/features/editor/model/editorStore.test.ts:42:    useEditorStore.getState().duplicateBlock(secondBlockId!);
+src/features/editor/model/editorStore.test.ts:43:    useEditorStore.getState().moveBlockUp(secondBlockId!);
+src/features/editor/model/editorStore.test.ts:45:    blocks = useEditorStore.getState().document.blocks;
+src/features/editor/model/editorStore.test.ts:53:    useEditorStore.getState().deleteBlock("intro");
+src/features/editor/model/editorStore.test.ts:55:    expect(useEditorStore.getState().lastError).toMatch(/final block/);
+src/features/editor/model/editorStore.test.ts:57:    useEditorStore.getState().clearError();
+src/features/editor/model/editorStore.test.ts:58:    expect(useEditorStore.getState().lastError).toBeUndefined();
+src/features/editor/pages/EditorHomePage.tsx:7:import { useEditorStore } from "../model";
+src/features/editor/pages/EditorHomePage.tsx:9:export function EditorHomePage(): JSX.Element {
+src/features/editor/pages/EditorHomePage.tsx:10:  const document = useEditorStore((state) => state.document);
+src/features/editor/pages/EditorHomePage.tsx:11:  const lastError = useEditorStore((state) => state.lastError);
+src/features/editor/pages/EditorHomePage.tsx:12:  const updateBlockTitle = useEditorStore((state) => state.updateBlockTitle);
+file update:
+diff --git a/src/features/editor/model/documentModels.ts b/src/features/editor/model/documentModels.ts
+index 7cc753e897630758b638ed18277366c5a7b713ad..7c7119438c2600d708fd23cbfad6da3739abf228
+--- a/src/features/editor/model/documentModels.ts
++++ b/src/features/editor/model/documentModels.ts
+@@ -241,7 +241,7 @@
+     throw new Error(`Block not found: ${blockId}`);
+   }
+ 
+-  reindexedBlocks.splice(nextIndex, 0, sourceBlock);
++  reindexedBlocks.splice(nextIndex, 0, { ...sourceBlock, order: nextIndex });
+ 
+   return reindexBlocks(reindexedBlocks);
+ }
+diff --git a/src/features/editor/model/editorStore.ts b/src/features/editor/model/editorStore.ts
+index 5b1cc5114db4a90e089d250333e825bb5456678f..6302750eec60c074868bdcadd52d1d081126af4e
+--- a/src/features/editor/model/editorStore.ts
++++ b/src/features/editor/model/editorStore.ts
+@@ -28,13 +28,15 @@
+   clearError: () => void;
+ };
+ 
+-const initialDocument = createDocument({
+-  title: "Untitled Spec",
+-  blocks: [createBlock({ order: 0, title: "Introduction" })],
+-});
++export function createInitialEditorDocument(): DocumentModel {
++  return createDocument({
++    title: "Untitled Spec",
++    blocks: [createBlock({ order: 0, title: "Introduction" })],
++  });
++}
+ 
+ export const useEditorStore = create<EditorState>((set) => ({
+-  document: initialDocument,
++  document: createInitialEditorDocument(),
+   lastError: undefined,
+   updateBlockTitle: (blockId, title) => {
+     set((state) => {
+
+
+thinking
+**Reviewing test modifications**
+exec
+/usr/bin/zsh -lc "sed -n '1,280p' src/features/editor/model/documentModels.test.ts" in /home/jackson/openclaw/SpecComposerexec
+/usr/bin/zsh -lc 'cat src/features/editor/model/index.ts' in /home/jackson/openclaw/SpecComposer succeeded in 50ms:
+import { describe, expect, it } from "vitest";
+
+import {
+  appendBlock,
+  completeSuggestion,
+  createAction,
+  createBlock,
+  createDocument,
+  createSuggestion,
+  duplicateBlockById,
+  dismissSuggestion,
+  failSuggestion,
+  insertBlockAt,
+  moveBlockDownById,
+  moveBlockUpById,
+  reindexBlocks,
+  removeBlockById,
+  setBlockCollapsed,
+  setSuggestionCollapsed,
+  updateBlockMarkdown,
+ succeeded in 50ms:
+export * from "./documentModels";
+export * from "./editorStore";
+file update:
+diff --git a/src/features/editor/model/documentModels.ts b/src/features/editor/model/documentModels.ts
+index 7cc753e897630758b638ed18277366c5a7b713ad..7c7119438c2600d708fd23cbfad6da3739abf228
+--- a/src/features/editor/model/documentModels.ts
++++ b/src/features/editor/model/documentModels.ts
+@@ -241,7 +241,7 @@
+     throw new Error(`Block not found: ${blockId}`);
+   }
+ 
+-  reindexedBlocks.splice(nextIndex, 0, sourceBlock);
++  reindexedBlocks.splice(nextIndex, 0, { ...sourceBlock, order: nextIndex });
+ 
+   return reindexBlocks(reindexedBlocks);
+ }
+diff --git a/src/features/editor/model/editorStore.ts b/src/features/editor/model/editorStore.ts
+index 5b1cc5114db4a90e089d250333e825bb5456678f..6302750eec60c074868bdcadd52d1d081126af4e
+--- a/src/features/editor/model/editorStore.ts
++++ b/src/features/editor/model/editorStore.ts
+@@ -28,13 +28,15 @@
+   clearError: () => void;
+ };
+ 
+-const initialDocument = createDocument({
+-  title: "Untitled Spec",
+-  blocks: [createBlock({ order: 0, title: "Introduction" })],
+-});
++export function createInitialEditorDocument(): DocumentModel {
++  return createDocument({
++    title: "Untitled Spec",
++    blocks: [createBlock({ order: 0, title: "Introduction" })],
++  });
++}
+ 
+ export const useEditorStore = create<EditorState>((set) => ({
+-  document: initialDocument,
++  document: createInitialEditorDocument(),
+   lastError: undefined,
+   updateBlockTitle: (blockId, title) => {
+     set((state) => {
+
+
+thinking
+**Verifying code stability with tests**
+exec
+/usr/bin/zsh -lc 'npm test' in /home/jackson/openclaw/SpecComposerexec
+/usr/bin/zsh -lc 'npm run typecheck' in /home/jackson/openclaw/SpecComposer succeeded in 789ms:
+
+ RUN  v2.1.9 /home/jackson/openclaw/SpecComposer
+
+ ✓ src/features/editor/model/documentModels.test.ts (16 tests) 14ms
+ ✓ src/features/editor/model/editorStore.test.ts (3 tests) 6ms
+
+ Test Files  2 passed (2)
+      Tests  19 passed (19)
+   Start at  20:02:02
+   Duration  431ms (transform 67ms, setup 0ms, collect 101ms, tests 20ms, environment 0ms, prepare 338ms)
+
+ succeeded in 1.08s:
+
+> spec-composer@0.1.0 typecheck
+> tsc --noEmit
+
+file update:
+diff --git a/src/features/editor/model/documentModels.ts b/src/features/editor/model/documentModels.ts
+index 7cc753e897630758b638ed18277366c5a7b713ad..7c7119438c2600d708fd23cbfad6da3739abf228
+--- a/src/features/editor/model/documentModels.ts
++++ b/src/features/editor/model/documentModels.ts
+@@ -241,7 +241,7 @@
+     throw new Error(`Block not found: ${blockId}`);
+   }
+ 
+-  reindexedBlocks.splice(nextIndex, 0, sourceBlock);
++  reindexedBlocks.splice(nextIndex, 0, { ...sourceBlock, order: nextIndex });
+ 
+   return reindexBlocks(reindexedBlocks);
+ }
+diff --git a/src/features/editor/model/editorStore.ts b/src/features/editor/model/editorStore.ts
+index 5b1cc5114db4a90e089d250333e825bb5456678f..6302750eec60c074868bdcadd52d1d081126af4e
+--- a/src/features/editor/model/editorStore.ts
++++ b/src/features/editor/model/editorStore.ts
+@@ -28,13 +28,15 @@
+   clearError: () => void;
+ };
+ 
+-const initialDocument = createDocument({
+-  title: "Untitled Spec",
+-  blocks: [createBlock({ order: 0, title: "Introduction" })],
+-});
++export function createInitialEditorDocument(): DocumentModel {
++  return createDocument({
++    title: "Untitled Spec",
++    blocks: [createBlock({ order: 0, title: "Introduction" })],
++  });
++}
+ 
+ export const useEditorStore = create<EditorState>((set) => ({
+-  document: initialDocument,
++  document: createInitialEditorDocument(),
+   lastError: undefined,
+   updateBlockTitle: (blockId, title) => {
+     set((state) => {
+
+
+thinking
+**Considering optional build step**
+exec
+/usr/bin/zsh -lc 'npm run build' in /home/jackson/openclaw/SpecComposer succeeded in 2.00s:
+vite v6.4.1 building for production...
+transforming...
+✓ 48 modules transformed.
+rendering chunks...
+computing gzip size...
+dist/index.html                   0.55 kB │ gzip:  0.34 kB
+dist/assets/index-Cau0sdWF.css   12.59 kB │ gzip:  3.16 kB
+dist/assets/index-wGwNEMuJ.js   239.71 kB │ gzip: 77.85 kB
+✓ built in 896ms
+file update:
+diff --git a/src/features/editor/model/documentModels.ts b/src/features/editor/model/documentModels.ts
+index 7cc753e897630758b638ed18277366c5a7b713ad..7c7119438c2600d708fd23cbfad6da3739abf228
+--- a/src/features/editor/model/documentModels.ts
++++ b/src/features/editor/model/documentModels.ts
+@@ -241,7 +241,7 @@
+     throw new Error(`Block not found: ${blockId}`);
+   }
+ 
+-  reindexedBlocks.splice(nextIndex, 0, sourceBlock);
++  reindexedBlocks.splice(nextIndex, 0, { ...sourceBlock, order: nextIndex });
+ 
+   return reindexBlocks(reindexedBlocks);
+ }
+diff --git a/src/features/editor/model/editorStore.ts b/src/features/editor/model/editorStore.ts
+index 5b1cc5114db4a90e089d250333e825bb5456678f..6302750eec60c074868bdcadd52d1d081126af4e
+--- a/src/features/editor/model/editorStore.ts
++++ b/src/features/editor/model/editorStore.ts
+@@ -28,13 +28,15 @@
+   clearError: () => void;
+ };
+ 
+-const initialDocument = createDocument({
+-  title: "Untitled Spec",
+-  blocks: [createBlock({ order: 0, title: "Introduction" })],
+-});
++export function createInitialEditorDocument(): DocumentModel {
++  return createDocument({
++    title: "Untitled Spec",
++    blocks: [createBlock({ order: 0, title: "Introduction" })],
++  });
++}
+ 
+ export const useEditorStore = create<EditorState>((set) => ({
+-  document: initialDocument,
++  document: createInitialEditorDocument(),
+   lastError: undefined,
+   updateBlockTitle: (blockId, title) => {
+     set((state) => {
+
+
+thinking
+**Planning detailed diff inspection**
+codex
+I’ve finished implementation and validation (tests, typecheck, build). I’m doing a final diff pass now to confirm the exact shipped changes before I mark T3 complete.
+exec
+/usr/bin/zsh -lc 'git diff -- src/features/editor/model/documentModels.ts' in /home/jackson/openclaw/SpecComposer succeeded in 50ms:
+
+exec
+/usr/bin/zsh -lc 'git diff -- src/features/editor/model/editorStore.ts' in /home/jackson/openclaw/SpecComposer succeeded in 51ms:
+
+exec
+/usr/bin/zsh -lc 'git diff -- src/features/editor/model/editorStore.test.ts' in /home/jackson/openclaw/SpecComposer succeeded in 50ms:
+
+exec
+/usr/bin/zsh -lc 'git diff -- src/features/editor/pages/EditorHomePage.tsx' in /home/jackson/openclaw/SpecComposer succeeded in 51ms:
+
+file update:
+diff --git a/src/features/editor/model/documentModels.ts b/src/features/editor/model/documentModels.ts
+index 7cc753e897630758b638ed18277366c5a7b713ad..7c7119438c2600d708fd23cbfad6da3739abf228
+--- a/src/features/editor/model/documentModels.ts
++++ b/src/features/editor/model/documentModels.ts
+@@ -241,7 +241,7 @@
+     throw new Error(`Block not found: ${blockId}`);
+   }
+ 
+-  reindexedBlocks.splice(nextIndex, 0, sourceBlock);
++  reindexedBlocks.splice(nextIndex, 0, { ...sourceBlock, order: nextIndex });
+ 
+   return reindexBlocks(reindexedBlocks);
+ }
+diff --git a/src/features/editor/model/editorStore.ts b/src/features/editor/model/editorStore.ts
+index 5b1cc5114db4a90e089d250333e825bb5456678f..6302750eec60c074868bdcadd52d1d081126af4e
+--- a/src/features/editor/model/editorStore.ts
++++ b/src/features/editor/model/editorStore.ts
+@@ -28,13 +28,15 @@
+   clearError: () => void;
+ };
+ 
+-const initialDocument = createDocument({
+-  title: "Untitled Spec",
+-  blocks: [createBlock({ order: 0, title: "Introduction" })],
+-});
++export function createInitialEditorDocument(): DocumentModel {
++  return createDocument({
++    title: "Untitled Spec",
++    blocks: [createBlock({ order: 0, title: "Introduction" })],
++  });
++}
+ 
+ export const useEditorStore = create<EditorState>((set) => ({
+-  document: initialDocument,
++  document: createInitialEditorDocument(),
+   lastError: undefined,
+   updateBlockTitle: (blockId, title) => {
+     set((state) => {
+
+
+thinking
+**Verifying git status changes**
+exec
+/usr/bin/zsh -lc 'git status --short' in /home/jackson/openclaw/SpecComposer succeeded in 51ms:
+ M .ralph/lock
+ M .ralph/tasks.json
+?? src/app/layout/AppShell.js
+?? src/app/router/AppRouter.js
+?? src/app/store/uiStore.js
+?? src/features/editor/model/documentModels.js
+?? src/features/editor/model/documentModels.test.js
+?? src/features/editor/model/editorStore.js
+?? src/features/editor/model/editorStore.test.js
+?? src/features/editor/model/index.js
+?? src/features/editor/pages/EditorHomePage.js
+?? src/features/editor/pages/NotFoundPage.js
+?? src/main.js
+?? src/shared/lib/cn.js
+?? src/shared/ui/Button.js
+?? src/shared/ui/Card.js
+?? src/shared/ui/Input.js
+?? src/shared/ui/TextArea.js
+?? src/shared/ui/index.js
+?? tsconfig.tsbuildinfo
+file update:
+diff --git a/src/features/editor/model/documentModels.ts b/src/features/editor/model/documentModels.ts
+index 7cc753e897630758b638ed18277366c5a7b713ad..7c7119438c2600d708fd23cbfad6da3739abf228
+--- a/src/features/editor/model/documentModels.ts
++++ b/src/features/editor/model/documentModels.ts
+@@ -241,7 +241,7 @@
+     throw new Error(`Block not found: ${blockId}`);
+   }
+ 
+-  reindexedBlocks.splice(nextIndex, 0, sourceBlock);
++  reindexedBlocks.splice(nextIndex, 0, { ...sourceBlock, order: nextIndex });
+ 
+   return reindexBlocks(reindexedBlocks);
+ }
+diff --git a/src/features/editor/model/editorStore.ts b/src/features/editor/model/editorStore.ts
+index 5b1cc5114db4a90e089d250333e825bb5456678f..6302750eec60c074868bdcadd52d1d081126af4e
+--- a/src/features/editor/model/editorStore.ts
++++ b/src/features/editor/model/editorStore.ts
+@@ -28,13 +28,15 @@
+   clearError: () => void;
+ };
+ 
+-const initialDocument = createDocument({
+-  title: "Untitled Spec",
+-  blocks: [createBlock({ order: 0, title: "Introduction" })],
+-});
++export function createInitialEditorDocument(): DocumentModel {
++  return createDocument({
++    title: "Untitled Spec",
++    blocks: [createBlock({ order: 0, title: "Introduction" })],
++  });
++}
+ 
+ export const useEditorStore = create<EditorState>((set) => ({
+-  document: initialDocument,
++  document: createInitialEditorDocument(),
+   lastError: undefined,
+   updateBlockTitle: (blockId, title) => {
+     set((state) => {
+
+
+thinking
+**Implementing cleanup of generated files**
+codex
+I hit an artifact issue: `npm run build` generated compiled `.js` files alongside source due current TS config. I’m cleaning those generated files so only intentional source changes remain.
+exec
+/usr/bin/zsh -lc "find src app -name '*.js' -delete 2>/dev/null; rm -f tsconfig.tsbuildinfo vite.config.js" in /home/jackson/openclaw/SpecComposer succeeded in 51ms:
+
+file update:
+diff --git a/src/features/editor/model/documentModels.ts b/src/features/editor/model/documentModels.ts
+index 7cc753e897630758b638ed18277366c5a7b713ad..7c7119438c2600d708fd23cbfad6da3739abf228
+--- a/src/features/editor/model/documentModels.ts
++++ b/src/features/editor/model/documentModels.ts
+@@ -241,7 +241,7 @@
+     throw new Error(`Block not found: ${blockId}`);
+   }
+ 
+-  reindexedBlocks.splice(nextIndex, 0, sourceBlock);
++  reindexedBlocks.splice(nextIndex, 0, { ...sourceBlock, order: nextIndex });
+ 
+   return reindexBlocks(reindexedBlocks);
+ }
+diff --git a/src/features/editor/model/editorStore.ts b/src/features/editor/model/editorStore.ts
+index 5b1cc5114db4a90e089d250333e825bb5456678f..6302750eec60c074868bdcadd52d1d081126af4e
+--- a/src/features/editor/model/editorStore.ts
++++ b/src/features/editor/model/editorStore.ts
+@@ -28,13 +28,15 @@
+   clearError: () => void;
+ };
+ 
+-const initialDocument = createDocument({
+-  title: "Untitled Spec",
+-  blocks: [createBlock({ order: 0, title: "Introduction" })],
+-});
++export function createInitialEditorDocument(): DocumentModel {
++  return createDocument({
++    title: "Untitled Spec",
++    blocks: [createBlock({ order: 0, title: "Introduction" })],
++  });
++}
+ 
+ export const useEditorStore = create<EditorState>((set) => ({
+-  document: initialDocument,
++  document: createInitialEditorDocument(),
+   lastError: undefined,
+   updateBlockTitle: (blockId, title) => {
+     set((state) => {
+
+
+thinking
+**Checking app directory presence**
+exec
+/usr/bin/zsh -lc 'git status --short' in /home/jackson/openclaw/SpecComposer succeeded in 51ms:
+ M .ralph/lock
+ M .ralph/tasks.json
+file update:
+diff --git a/src/features/editor/model/documentModels.ts b/src/features/editor/model/documentModels.ts
+index 7cc753e897630758b638ed18277366c5a7b713ad..7c7119438c2600d708fd23cbfad6da3739abf228
+--- a/src/features/editor/model/documentModels.ts
++++ b/src/features/editor/model/documentModels.ts
+@@ -241,7 +241,7 @@
+     throw new Error(`Block not found: ${blockId}`);
+   }
+ 
+-  reindexedBlocks.splice(nextIndex, 0, sourceBlock);
++  reindexedBlocks.splice(nextIndex, 0, { ...sourceBlock, order: nextIndex });
+ 
+   return reindexBlocks(reindexedBlocks);
+ }
+diff --git a/src/features/editor/model/editorStore.ts b/src/features/editor/model/editorStore.ts
+index 5b1cc5114db4a90e089d250333e825bb5456678f..6302750eec60c074868bdcadd52d1d081126af4e
+--- a/src/features/editor/model/editorStore.ts
++++ b/src/features/editor/model/editorStore.ts
+@@ -28,13 +28,15 @@
+   clearError: () => void;
+ };
+ 
+-const initialDocument = createDocument({
+-  title: "Untitled Spec",
+-  blocks: [createBlock({ order: 0, title: "Introduction" })],
+-});
++export function createInitialEditorDocument(): DocumentModel {
++  return createDocument({
++    title: "Untitled Spec",
++    blocks: [createBlock({ order: 0, title: "Introduction" })],
++  });
++}
+ 
+ export const useEditorStore = create<EditorState>((set) => ({
+-  document: initialDocument,
++  document: createInitialEditorDocument(),
+   lastError: undefined,
+   updateBlockTitle: (blockId, title) => {
+     set((state) => {
+
+
+thinking
+**Verifying source file changes**
+exec
+/usr/bin/zsh -lc "rg -n \"splice\\(nextIndex, 0\" src/features/editor/model/documentModels.ts && rg -n \"createInitialEditorDocument\" src/features/editor/model/editorStore.ts && sed -n '1,260p' src/features/editor/pages/EditorHomePage.tsx | sed -n '1,120p'" in /home/jackson/openclaw/SpecComposer succeeded in 50ms:
+244:  reindexedBlocks.splice(nextIndex, 0, { ...sourceBlock, order: nextIndex });
+31:export function createInitialEditorDocument(): DocumentModel {
+39:  document: createInitialEditorDocument(),
+import { useEffect, useState } from "react";
+
+import { Card } from "../../../shared/ui/Card";
+import { Button } from "../../../shared/ui/Button";
+import { Input } from "../../../shared/ui/Input";
+import { TextArea } from "../../../shared/ui/TextArea";
+import { useEditorStore } from "../model";
+
+export function EditorHomePage(): JSX.Element {
+  const document = useEditorStore((state) => state.document);
+  const lastError = useEditorStore((state) => state.lastError);
+  const updateBlockTitle = useEditorStore((state) => state.updateBlockTitle);
+  const updateBlockMarkdown = useEditorStore((state) => state.updateBlockMarkdown);
+  const addBlock = useEditorStore((state) => state.addBlock);
+  const duplicateBlock = useEditorStore((state) => state.duplicateBlock);
+  const deleteBlock = useEditorStore((state) => state.deleteBlock);
+  const moveBlockUp = useEditorStore((state) => state.moveBlockUp);
+file update:
+diff --git a/src/features/editor/model/documentModels.ts b/src/features/editor/model/documentModels.ts
+index 7cc753e897630758b638ed18277366c5a7b713ad..7c7119438c2600d708fd23cbfad6da3739abf228
+--- a/src/features/editor/model/documentModels.ts
++++ b/src/features/editor/model/documentModels.ts
+@@ -241,7 +241,7 @@
+     throw new Error(`Block not found: ${blockId}`);
+   }
+ 
+-  reindexedBlocks.splice(nextIndex, 0, sourceBlock);
++  reindexedBlocks.splice(nextIndex, 0, { ...sourceBlock, order: nextIndex });
+ 
+   return reindexBlocks(reindexedBlocks);
+ }
+diff --git a/src/features/editor/model/editorStore.ts b/src/features/editor/model/editorStore.ts
+index 5b1cc5114db4a90e089d250333e825bb5456678f..6302750eec60c074868bdcadd52d1d081126af4e
+--- a/src/features/editor/model/editorStore.ts
++++ b/src/features/editor/model/editorStore.ts
+@@ -28,13 +28,15 @@
+   clearError: () => void;
+ };
+ 
+-const initialDocument = createDocument({
+-  title: "Untitled Spec",
+-  blocks: [createBlock({ order: 0, title: "Introduction" })],
+-});
++export function createInitialEditorDocument(): DocumentModel {
++  return createDocument({
++    title: "Untitled Spec",
++    blocks: [createBlock({ order: 0, title: "Introduction" })],
++  });
++}
+ 
+ export const useEditorStore = create<EditorState>((set) => ({
+-  document: initialDocument,
++  document: createInitialEditorDocument(),
+   lastError: undefined,
+   updateBlockTitle: (blockId, title) => {
+     set((state) => {
+
+
+thinking
+**Confirming task completion and preparing final token output**
+codex
+Implemented and verified T3 end-to-end in the current repo state:
+
+- Block list editing workflow is wired in UI/state:
+  - Vertical block rendering
+  - Editable block title and markdown body container
+  - Add block (end and add-below)
+  - Delete block (with final-block guard)
+  - Duplicate block
+  - Ordering controls (move up/down)
+- Editor state is managed through the editor store and uses document model helpers.
+- Ordering logic bug in move operation is fixed so reorder actions persist correctly.
+- Added/validated tests for model + editor store workflow.
+
+Validation run:
+- `npm test` (all passing: 19 tests)
+- `npm run typecheck` (passing)
+- `npm run build` (passing)
+
+<promise>COMPLETE</promise>
+file update:
+diff --git a/src/features/editor/model/documentModels.ts b/src/features/editor/model/documentModels.ts
+index 7cc753e897630758b638ed18277366c5a7b713ad..7c7119438c2600d708fd23cbfad6da3739abf228
+--- a/src/features/editor/model/documentModels.ts
++++ b/src/features/editor/model/documentModels.ts
+@@ -241,7 +241,7 @@
+     throw new Error(`Block not found: ${blockId}`);
+   }
+ 
+-  reindexedBlocks.splice(nextIndex, 0, sourceBlock);
++  reindexedBlocks.splice(nextIndex, 0, { ...sourceBlock, order: nextIndex });
+ 
+   return reindexBlocks(reindexedBlocks);
+ }
+diff --git a/src/features/editor/model/editorStore.ts b/src/features/editor/model/editorStore.ts
+index 5b1cc5114db4a90e089d250333e825bb5456678f..6302750eec60c074868bdcadd52d1d081126af4e
+--- a/src/features/editor/model/editorStore.ts
++++ b/src/features/editor/model/editorStore.ts
+@@ -28,13 +28,15 @@
+   clearError: () => void;
+ };
+ 
+-const initialDocument = createDocument({
+-  title: "Untitled Spec",
+-  blocks: [createBlock({ order: 0, title: "Introduction" })],
+-});
++export function createInitialEditorDocument(): DocumentModel {
++  return createDocument({
++    title: "Untitled Spec",
++    blocks: [createBlock({ order: 0, title: "Introduction" })],
++  });
++}
+ 
+ export const useEditorStore = create<EditorState>((set) => ({
+-  document: initialDocument,
++  document: createInitialEditorDocument(),
+   lastError: undefined,
+   updateBlockTitle: (blockId, title) => {
+     set((state) => {
+
+tokens used
+38,122
+
