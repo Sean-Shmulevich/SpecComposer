@@ -1,9 +1,9 @@
-import { useEffect, useState, type DragEvent } from "react";
+import { useEffect, useRef, useState, type DragEvent } from "react";
 
 import { Card } from "../../../shared/ui/Card";
 import { Button } from "../../../shared/ui/Button";
 import { Input } from "../../../shared/ui/Input";
-import { useEditorStore } from "../model";
+import { PREDEFINED_AI_ACTIONS, useEditorStore, type ActionModel } from "../model";
 import { MarkdownEditor } from "../components/MarkdownEditor";
 
 export function EditorHomePage(): JSX.Element {
@@ -18,9 +18,13 @@ export function EditorHomePage(): JSX.Element {
   const moveBlockDown = useEditorStore((state) => state.moveBlockDown);
   const moveBlockToIndex = useEditorStore((state) => state.moveBlockToIndex);
   const setBlockCollapsed = useEditorStore((state) => state.setBlockCollapsed);
+  const queueActionTarget = useEditorStore((state) => state.queueActionTarget);
+  const clearPendingActionTarget = useEditorStore((state) => state.clearPendingActionTarget);
+  const pendingActionTarget = useEditorStore((state) => state.pendingActionTarget);
   const clearError = useEditorStore((state) => state.clearError);
   const [draggedBlockId, setDraggedBlockId] = useState<string | null>(null);
   const [dropTargetBlockId, setDropTargetBlockId] = useState<string | null>(null);
+  const [openActionMenuBlockId, setOpenActionMenuBlockId] = useState<string | null>(null);
 
   const handleDragStart = (event: DragEvent<HTMLElement>, blockId: string): void => {
     event.dataTransfer.effectAllowed = "move";
@@ -62,6 +66,15 @@ export function EditorHomePage(): JSX.Element {
     setDropTargetBlockId(null);
   };
 
+  const handleActionSelect = (targetBlockId: string, action: ActionModel): void => {
+    queueActionTarget({
+      blockId: targetBlockId,
+      actionId: action.id,
+      scope: action.scope,
+    });
+    setOpenActionMenuBlockId(null);
+  };
+
   return (
     <div className="space-y-6">
       <div>
@@ -82,37 +95,65 @@ export function EditorHomePage(): JSX.Element {
         </Card>
       ) : null}
 
+      {pendingActionTarget ? (
+        <Card title="AI Action Selected" className="border-teal-200 bg-teal-50/70">
+          <p className="text-sm text-teal-900" aria-live="polite">
+            <span className="font-semibold">{getActionNameById(pendingActionTarget.actionId)}</span> is targeted to Block{" "}
+            {getBlockOrderById(document.blocks, pendingActionTarget.blockId) + 1}
+            {pendingActionTarget.scope === "document" ? " with document scope." : " with block scope."}
+          </p>
+          <div className="mt-2">
+            <Button variant="ghost" onClick={clearPendingActionTarget}>
+              Clear
+            </Button>
+          </div>
+        </Card>
+      ) : null}
+
       <div className="space-y-4">
         {document.blocks.map((block, index) => {
           const isFirst = index === 0;
           const isLast = index === document.blocks.length - 1;
           const disableDelete = document.blocks.length === 1;
+          const availableActions = [...PREDEFINED_AI_ACTIONS, ...document.customActions];
 
           return (
-            <BlockEditorCard
-              key={block.id}
-              blockId={block.id}
-              order={block.order}
-              title={block.title}
-              markdown={block.markdown}
-              isCollapsed={block.isCollapsed}
-              isDragActive={dropTargetBlockId === block.id && draggedBlockId !== block.id}
-              isFirst={isFirst}
-              isLast={isLast}
-              disableDelete={disableDelete}
-              onDragStart={handleDragStart}
-              onDragOver={handleDragOver}
-              onDrop={handleDrop}
-              onDragEnd={handleDragEnd}
-              onToggleCollapsed={setBlockCollapsed}
-              onMoveUp={moveBlockUp}
-              onMoveDown={moveBlockDown}
-              onAddBelow={addBlock}
-              onDuplicate={duplicateBlock}
-              onDelete={deleteBlock}
-              onTitleCommit={updateBlockTitle}
-              onMarkdownChange={updateBlockMarkdown}
-            />
+            <div key={block.id}>
+              <BlockEditorCard
+                blockId={block.id}
+                order={block.order}
+                title={block.title}
+                markdown={block.markdown}
+                isCollapsed={block.isCollapsed}
+                isDragActive={dropTargetBlockId === block.id && draggedBlockId !== block.id}
+                isFirst={isFirst}
+                isLast={isLast}
+                disableDelete={disableDelete}
+                onDragStart={handleDragStart}
+                onDragOver={handleDragOver}
+                onDrop={handleDrop}
+                onDragEnd={handleDragEnd}
+                onToggleCollapsed={setBlockCollapsed}
+                onMoveUp={moveBlockUp}
+                onMoveDown={moveBlockDown}
+                onAddBelow={addBlock}
+                onDuplicate={duplicateBlock}
+                onDelete={deleteBlock}
+                onTitleCommit={updateBlockTitle}
+                onMarkdownChange={updateBlockMarkdown}
+              />
+              {isLast ? null : (
+                <BetweenBlockAiTrigger
+                  sourceBlockId={block.id}
+                  sourceBlockOrder={index}
+                  isMenuOpen={openActionMenuBlockId === block.id}
+                  actions={availableActions}
+                  onOpenMenu={setOpenActionMenuBlockId}
+                  onCloseMenu={() => setOpenActionMenuBlockId(null)}
+                  onActionSelect={handleActionSelect}
+                />
+              )}
+            </div>
           );
         })}
       </div>
@@ -178,78 +219,203 @@ function BlockEditorCard({
   }, [title]);
 
   return (
-    <Card
-      title={`Block ${order + 1}`}
-      className={`bg-white transition-shadow ${isDragActive ? "ring-2 ring-accent/40" : ""}`}
-    >
-      <div
-        aria-label={`Block ${order + 1} container`}
-        className="space-y-3"
-        onDragOver={(event) => onDragOver(event, blockId)}
-        onDrop={(event) => onDrop(event, order)}
+    <div className="space-y-2">
+      <Card
+        title={`Block ${order + 1}`}
+        className={`bg-white transition-shadow ${isDragActive ? "ring-2 ring-accent/40" : ""}`}
       >
-        <div className="flex items-center justify-end gap-2">
-          <Button
-            aria-label={`Drag block ${order + 1} to reorder`}
-            className="cursor-grab px-3 active:cursor-grabbing"
-            draggable
-            variant="ghost"
-            onDragStart={(event) => onDragStart(event, blockId)}
-            onDragEnd={onDragEnd}
-          >
-            Drag
-          </Button>
-          <Button variant="ghost" onClick={() => onToggleCollapsed(blockId, !isCollapsed)}>
-            {isCollapsed ? "Expand" : "Collapse"}
-          </Button>
-        </div>
-
-        {isCollapsed ? (
-          <p className="rounded-lg border border-zinc-200 bg-zinc-50 px-3 py-2 text-sm font-medium text-zinc-800">{title}</p>
-        ) : (
-          <Input
-            aria-label={`Block ${order + 1} title`}
-            placeholder="Block title (e.g. Functional Requirements)"
-            value={titleDraft}
-            onChange={(event) => setTitleDraft(event.target.value)}
-            onBlur={() => onTitleCommit(blockId, titleDraft)}
-            onKeyDown={(event) => {
-              if (event.key === "Enter") {
-                event.preventDefault();
-                onTitleCommit(blockId, titleDraft);
-                event.currentTarget.blur();
-              }
-            }}
-          />
-        )}
-
-        {isCollapsed ? null : (
-          <MarkdownEditor
-            blockLabel={`Block ${order + 1}`}
-            markdown={markdown}
-            onChange={(nextMarkdown) => onMarkdownChange(blockId, nextMarkdown)}
-          />
-        )}
-        {isCollapsed ? null : (
-          <div className="flex flex-wrap items-center justify-end gap-2">
-            <Button variant="ghost" disabled={isFirst} onClick={() => onMoveUp(blockId)}>
-              Move Up
+        <div
+          aria-label={`Block ${order + 1} container`}
+          className="space-y-3"
+          onDragOver={(event) => onDragOver(event, blockId)}
+          onDrop={(event) => onDrop(event, order)}
+        >
+          <div className="flex items-center justify-end gap-2">
+            <Button
+              aria-label={`Drag block ${order + 1} to reorder`}
+              className="cursor-grab px-3 active:cursor-grabbing"
+              draggable
+              variant="ghost"
+              onDragStart={(event) => onDragStart(event, blockId)}
+              onDragEnd={onDragEnd}
+            >
+              Drag
             </Button>
-            <Button variant="ghost" disabled={isLast} onClick={() => onMoveDown(blockId)}>
-              Move Down
-            </Button>
-            <Button variant="secondary" onClick={() => onAddBelow(blockId)}>
-              Add Below
-            </Button>
-            <Button variant="secondary" onClick={() => onDuplicate(blockId)}>
-              Duplicate
-            </Button>
-            <Button variant="ghost" disabled={disableDelete} onClick={() => onDelete(blockId)}>
-              Delete
+            <Button variant="ghost" onClick={() => onToggleCollapsed(blockId, !isCollapsed)}>
+              {isCollapsed ? "Expand" : "Collapse"}
             </Button>
           </div>
-        )}
-      </div>
-    </Card>
+
+          {isCollapsed ? (
+            <p className="rounded-lg border border-zinc-200 bg-zinc-50 px-3 py-2 text-sm font-medium text-zinc-800">{title}</p>
+          ) : (
+            <Input
+              aria-label={`Block ${order + 1} title`}
+              placeholder="Block title (e.g. Functional Requirements)"
+              value={titleDraft}
+              onChange={(event) => setTitleDraft(event.target.value)}
+              onBlur={() => onTitleCommit(blockId, titleDraft)}
+              onKeyDown={(event) => {
+                if (event.key === "Enter") {
+                  event.preventDefault();
+                  onTitleCommit(blockId, titleDraft);
+                  event.currentTarget.blur();
+                }
+              }}
+            />
+          )}
+
+          {isCollapsed ? null : (
+            <MarkdownEditor
+              blockLabel={`Block ${order + 1}`}
+              markdown={markdown}
+              onChange={(nextMarkdown) => onMarkdownChange(blockId, nextMarkdown)}
+            />
+          )}
+          {isCollapsed ? null : (
+            <div className="flex flex-wrap items-center justify-end gap-2">
+              <Button variant="ghost" disabled={isFirst} onClick={() => onMoveUp(blockId)}>
+                Move Up
+              </Button>
+              <Button variant="ghost" disabled={isLast} onClick={() => onMoveDown(blockId)}>
+                Move Down
+              </Button>
+              <Button variant="secondary" onClick={() => onAddBelow(blockId)}>
+                Add Below
+              </Button>
+              <Button variant="secondary" onClick={() => onDuplicate(blockId)}>
+                Duplicate
+              </Button>
+              <Button variant="ghost" disabled={disableDelete} onClick={() => onDelete(blockId)}>
+                Delete
+              </Button>
+            </div>
+          )}
+        </div>
+      </Card>
+    </div>
+  );
+}
+
+type BetweenBlockAiTriggerProps = {
+  sourceBlockId: string;
+  sourceBlockOrder: number;
+  isMenuOpen: boolean;
+  actions: ActionModel[];
+  onOpenMenu: (sourceBlockId: string) => void;
+  onCloseMenu: () => void;
+  onActionSelect: (sourceBlockId: string, action: ActionModel) => void;
+};
+
+function BetweenBlockAiTrigger({
+  sourceBlockId,
+  sourceBlockOrder,
+  isMenuOpen,
+  actions,
+  onOpenMenu,
+  onCloseMenu,
+  onActionSelect,
+}: BetweenBlockAiTriggerProps): JSX.Element {
+  const menuRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    if (!isMenuOpen) {
+      return;
+    }
+
+    const handlePointerDown = (event: MouseEvent): void => {
+      if (!menuRef.current?.contains(event.target as Node)) {
+        onCloseMenu();
+      }
+    };
+
+    const handleEscape = (event: KeyboardEvent): void => {
+      if (event.key === "Escape") {
+        onCloseMenu();
+      }
+    };
+
+    document.addEventListener("mousedown", handlePointerDown);
+    document.addEventListener("keydown", handleEscape);
+
+    return () => {
+      document.removeEventListener("mousedown", handlePointerDown);
+      document.removeEventListener("keydown", handleEscape);
+    };
+  }, [isMenuOpen, onCloseMenu]);
+
+  return (
+    <div
+      className="group relative flex h-10 items-center justify-center"
+      aria-label={`AI actions after block ${sourceBlockOrder + 1}`}
+      ref={menuRef}
+    >
+      <div className="h-px w-full bg-zinc-200" />
+      <Button
+        aria-expanded={isMenuOpen}
+        aria-haspopup="menu"
+        aria-label={`Open AI actions between block ${sourceBlockOrder + 1} and block ${sourceBlockOrder + 2}`}
+        className={`absolute rounded-full border border-teal-200 bg-white px-3 py-1 text-xs font-semibold uppercase tracking-wide text-teal-700 shadow-sm ring-teal-500/40 transition ${
+          isMenuOpen ? "opacity-100" : "opacity-0 group-hover:opacity-100 group-focus-within:opacity-100"
+        }`}
+        variant="ghost"
+        onClick={() => (isMenuOpen ? onCloseMenu() : onOpenMenu(sourceBlockId))}
+      >
+        + AI
+      </Button>
+      {isMenuOpen ? (
+        <div
+          className="absolute left-1/2 top-8 z-20 w-[min(34rem,calc(100vw-2.5rem))] -translate-x-1/2 rounded-xl border border-zinc-200 bg-white p-2 shadow-panel"
+          role="menu"
+        >
+          <p className="px-2 pb-2 text-xs font-medium uppercase tracking-wide text-zinc-500">
+            Run action for block {sourceBlockOrder + 1}
+          </p>
+          <ul className="space-y-1">
+            {actions.map((action) => (
+              <li key={action.id}>
+                <button
+                  className="flex w-full items-start justify-between gap-3 rounded-lg border border-transparent px-3 py-2 text-left hover:border-zinc-200 hover:bg-zinc-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40"
+                  role="menuitem"
+                  onClick={() => onActionSelect(sourceBlockId, action)}
+                >
+                  <span>
+                    <span className="text-sm font-medium text-zinc-900">{action.name}</span>
+                    <span className="mt-1 block text-xs text-zinc-600">{action.description}</span>
+                  </span>
+                  {action.scope === "document" ? (
+                    <span className="inline-flex items-center gap-1 rounded-full bg-sky-100 px-2 py-1 text-[11px] font-semibold text-sky-900">
+                      <GlobeIcon />
+                      Document
+                    </span>
+                  ) : (
+                    <span className="rounded-full bg-zinc-100 px-2 py-1 text-[11px] font-semibold text-zinc-700">Block</span>
+                  )}
+                </button>
+              </li>
+            ))}
+          </ul>
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
+function getActionNameById(actionId: string): string {
+  const predefinedAction = PREDEFINED_AI_ACTIONS.find((action) => action.id === actionId);
+  return predefinedAction?.name ?? actionId;
+}
+
+function getBlockOrderById(blocks: { id: string }[], blockId: string): number {
+  const blockOrder = blocks.findIndex((block) => block.id === blockId);
+  return blockOrder < 0 ? 0 : blockOrder;
+}
+
+function GlobeIcon(): JSX.Element {
+  return (
+    <svg aria-hidden="true" className="h-3 w-3" viewBox="0 0 20 20" fill="none" xmlns="http://www.w3.org/2000/svg">
+      <circle cx="10" cy="10" r="7.25" stroke="currentColor" strokeWidth="1.5" />
+      <path d="M2.75 10H17.25M10 2.75C11.97 4.66 13.1 7.25 13.1 10C13.1 12.75 11.97 15.34 10 17.25C8.03 15.34 6.9 12.75 6.9 10C6.9 7.25 8.03 4.66 10 2.75Z" stroke="currentColor" strokeWidth="1.5" />
+    </svg>
   );
 }

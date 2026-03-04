@@ -52,3 +52,9 @@ All tests are passing.
 **Task T5 complete** — Add block collapse and drag reorder
 
 (iteration 4)
+
+## 2026-03-04 18:13:41 UTC
+
+**Task T6 complete** — Implement between-block AI action trigger UX
+
+(iteration 7)

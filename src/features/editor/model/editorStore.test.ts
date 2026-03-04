@@ -10,6 +10,7 @@ function resetEditorStore(): void {
       blocks: [createBlock({ id: "intro", order: 0, title: "Introduction" })],
     }),
     lastError: undefined,
+    pendingActionTarget: undefined,
   });
 }
 
@@ -94,5 +95,22 @@ describe("editorStore", () => {
     expect(blocks[1]?.id).toBe("intro");
     expect(blocks[1]?.isCollapsed).toBe(true);
     expect(blocks.map((block) => block.order)).toEqual([0, 1]);
+  });
+
+  it("stores selected AI action target with scope", () => {
+    useEditorStore.getState().queueActionTarget({
+      blockId: "intro",
+      actionId: "gap-hunter",
+      scope: "block",
+    });
+
+    expect(useEditorStore.getState().pendingActionTarget).toEqual({
+      blockId: "intro",
+      actionId: "gap-hunter",
+      scope: "block",
+    });
+
+    useEditorStore.getState().clearPendingActionTarget();
+    expect(useEditorStore.getState().pendingActionTarget).toBeUndefined();
   });
 });

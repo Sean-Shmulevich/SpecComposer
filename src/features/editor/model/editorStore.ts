@@ -16,10 +16,18 @@ import {
   type BlockModel,
   type DocumentModel,
 } from "./documentModels";
+import type { ActionScope } from "./documentModels";
+
+export type ActionTriggerTarget = {
+  blockId: string;
+  actionId: string;
+  scope: ActionScope;
+};
 
 type EditorState = {
   document: DocumentModel;
   lastError?: string;
+  pendingActionTarget?: ActionTriggerTarget;
   updateBlockTitle: (blockId: string, title: string) => void;
   updateBlockMarkdown: (blockId: string, markdown: string) => void;
   addBlock: (afterBlockId?: string) => void;
@@ -29,6 +37,8 @@ type EditorState = {
   moveBlockDown: (blockId: string) => void;
   moveBlockToIndex: (blockId: string, nextIndex: number) => void;
   setBlockCollapsed: (blockId: string, isCollapsed: boolean) => void;
+  queueActionTarget: (target: ActionTriggerTarget) => void;
+  clearPendingActionTarget: () => void;
   clearError: () => void;
 };
 
@@ -42,6 +52,7 @@ export function createInitialEditorDocument(): DocumentModel {
 export const useEditorStore = create<EditorState>((set) => ({
   document: createInitialEditorDocument(),
   lastError: undefined,
+  pendingActionTarget: undefined,
   updateBlockTitle: (blockId, title) => {
     set((state) => {
       try {
@@ -152,6 +163,23 @@ export const useEditorStore = create<EditorState>((set) => ({
       }
     });
   },
+  queueActionTarget: (target) => {
+    set((state) => {
+      try {
+        assertBlockExists(state.document, target.blockId);
+
+        return {
+          pendingActionTarget: target,
+          lastError: undefined,
+        };
+      } catch (error) {
+        return { lastError: toErrorMessage(error) };
+      }
+    });
+  },
+  clearPendingActionTarget: () => {
+    set({ pendingActionTarget: undefined });
+  },
   clearError: () => {
     set({ lastError: undefined });
   },
@@ -184,6 +212,14 @@ function insertBlockAfter(blocks: BlockModel[], blockId: string): BlockModel[] {
   }
 
   return insertBlockAt(blocks, sourceBlock.order + 1);
+}
+
+function assertBlockExists(document: DocumentModel, blockId: string): void {
+  const hasTargetBlock = document.blocks.some((block) => block.id === blockId);
+
+  if (!hasTargetBlock) {
+    throw new Error(`Block not found: ${blockId}`);
+  }
 }
 
 function withUpdatedBlocks(document: DocumentModel, blocks: BlockModel[]): DocumentModel {
