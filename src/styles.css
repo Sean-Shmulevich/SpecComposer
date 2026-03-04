@@ -25,3 +25,175 @@ body {
 #root {
   min-height: 100vh;
 }
+
+.markdown-preview h1,
+.markdown-preview h2,
+.markdown-preview h3,
+.markdown-preview h4,
+.markdown-preview h5,
+.markdown-preview h6 {
+  margin: 0.9rem 0 0.4rem;
+  font-weight: 600;
+  line-height: 1.3;
+}
+
+.markdown-preview h1 {
+  font-size: 1.375rem;
+}
+
+.markdown-preview h2 {
+  font-size: 1.25rem;
+}
+
+.markdown-preview h3 {
+  font-size: 1.125rem;
+}
+
+.markdown-preview p {
+  margin: 0.5rem 0;
+  line-height: 1.6;
+}
+
+.markdown-preview ul,
+.markdown-preview ol {
+  margin: 0.5rem 0;
+  padding-left: 1.35rem;
+}
+
+.markdown-preview li {
+  margin: 0.25rem 0;
+}
+
+.markdown-preview table {
+  width: 100%;
+  margin: 0.75rem 0;
+  border-collapse: collapse;
+  font-size: 0.875rem;
+}
+
+.markdown-preview th,
+.markdown-preview td {
+  border: 1px solid #d4d4d8;
+  padding: 0.4rem 0.55rem;
+  text-align: left;
+  vertical-align: top;
+}
+
+.markdown-preview th {
+  background: #f4f4f5;
+  font-weight: 600;
+}
+
+.markdown-preview code {
+  border-radius: 0.25rem;
+  background: #f4f4f5;
+  padding: 0.1rem 0.3rem;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;
+  font-size: 0.84em;
+}
+
+.markdown-preview pre {
+  margin: 0.75rem 0;
+  overflow-x: auto;
+  border-radius: 0.5rem;
+  background: #18181b;
+  color: #f4f4f5;
+  padding: 0.75rem;
+}
+
+.markdown-preview pre code {
+  background: transparent;
+  padding: 0;
+}
+
+.markdown-preview a {
+  color: #0f766e;
+  text-decoration: underline;
+}
+
+.markdown-preview {
+  color: #27272a;
+  font-size: 0.875rem;
+  line-height: 1.6;
+}
+
+.markdown-preview :is(h1, h2, h3, h4, h5, h6) {
+  margin: 0.75rem 0 0.5rem;
+  color: #18181b;
+  font-weight: 600;
+  line-height: 1.3;
+}
+
+.markdown-preview h1 {
+  font-size: 1.375rem;
+}
+
+.markdown-preview h2 {
+  font-size: 1.25rem;
+}
+
+.markdown-preview h3 {
+  font-size: 1.125rem;
+}
+
+.markdown-preview p {
+  margin: 0.5rem 0;
+}
+
+.markdown-preview :is(ul, ol) {
+  margin: 0.5rem 0;
+  padding-left: 1.5rem;
+}
+
+.markdown-preview li {
+  margin: 0.2rem 0;
+}
+
+.markdown-preview a {
+  color: #0f766e;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.markdown-preview :is(code, pre) {
+  font-family: "IBM Plex Mono", "SFMono-Regular", ui-monospace, "Cascadia Mono", "Segoe UI Mono", monospace;
+}
+
+.markdown-preview code {
+  border-radius: 0.25rem;
+  background-color: #e4e4e7;
+  padding: 0.05rem 0.3rem;
+  font-size: 0.8125rem;
+}
+
+.markdown-preview pre {
+  overflow-x: auto;
+  border-radius: 0.5rem;
+  background-color: #18181b;
+  color: #f4f4f5;
+  padding: 0.75rem;
+}
+
+.markdown-preview pre code {
+  background-color: transparent;
+  padding: 0;
+  color: inherit;
+}
+
+.markdown-preview table {
+  width: 100%;
+  border-collapse: collapse;
+  margin: 0.75rem 0;
+}
+
+.markdown-preview :is(th, td) {
+  border: 1px solid #d4d4d8;
+  padding: 0.45rem 0.55rem;
+  text-align: left;
+  vertical-align: top;
+}
+
+.markdown-preview th {
+  background-color: #f4f4f5;
+  font-weight: 600;
+}

@@ -28,3 +28,9 @@ All tests are passing.
 **Task T3 complete** — Build block list editing workflow
 
 (iteration 2)
+
+## 2026-03-04 18:06:27 UTC
+
+**Task T4 complete** — Integrate Markdown editor with preview toggle
+
+(iteration 5)

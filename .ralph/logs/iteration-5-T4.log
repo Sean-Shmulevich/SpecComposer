@@ -1,0 +1,3923 @@
+=== EXIT CODE: Some(0) ===
+
+=== STDOUT ===
+I detected unexpected concurrent changes in the working tree (`src/features/editor/components/`, `src/features/editor/lib/`, and `EditorHomePage.tsx` now reference a new `MarkdownEditor` I didn’t create in this turn). Per repo safety rules, should I proceed by integrating with these new files, or pause so you can confirm the source of those changes?
+
+
+=== STDERR ===
+Reading prompt from stdin...
+OpenAI Codex v0.98.0 (research preview)
+--------
+workdir: /home/jackson/openclaw/SpecComposer
+model: gpt-5.3-codex
+provider: openai
+approval: never
+sandbox: workspace-write [workdir, /tmp, $TMPDIR]
+reasoning effort: medium
+reasoning summaries: auto
+session id: 019cba03-7d21-76a1-bf9f-314e5659b295
+--------
+user
+You are an expert software engineer. Your mission is to implement a specific task from a PRD inside the current repository.
+
+## Current Task
+
+**Task ID**: T4
+**Title**: Integrate Markdown editor with preview toggle
+**Description**: Embed a Markdown editor for each block with live edit/preview mode switching. Support freeform Markdown content including lists and tables.
+
+## All Tasks (for context)
+
+- [T1/complete] ✅ — Initialize React TypeScript app foundation (deps: —)
+- [T2/complete] ✅ — Define document block and action models (deps: T1)
+- [T3/complete] ✅ — Build block list editing workflow (deps: T2)
+- [T4/pending] ⏳ — Integrate Markdown editor with preview toggle (deps: T3)
+- [T5/pending] ⏳ — Add block collapse and drag reorder (deps: T3, T4)
+- [T6/pending] ⏳ — Implement between-block AI action trigger UX (deps: T5)
+- [T7/pending] ⏳ — Build suggestion panel and output lifecycle (deps: T6)
+- [T8/pending] ⏳ — Implement BYO API key provider settings (deps: T1)
+- [T9/pending] ⏳ — Wire AI execution and scope-aware prompting (deps: T7, T8)
+- [T10/pending] ⏳ — Ship predefined V1 AI action catalog (deps: T9)
+- [T11/pending] ⏳ — Add local document storage and autosave (deps: T2, T5)
+- [T12/pending] ⏳ — Implement clean Markdown export pipeline (deps: T4, T10, T11)
+
+
+## PRD
+
+# SpecComposer — Product Requirements Document
+
+**Version:** 0.1 (Draft)
+**Status:** In Progress
+**Last Updated:** 2026-02-27
+
+---
+
+## 1. Overview
+
+### 1.1 Problem Statement
+
+Writing business specifications and functional requirements is hard. The process is non-linear, inconsistent, and prone to gaps. Existing tools either treat the document as one flat blob of text (Google Docs, Notion) or require heavy tooling overhead (Jira, Confluence). There is no tool that treats a spec document as a set of **discrete, refineable units** that an AI can act on intelligently.
+
+### 1.2 Vision
+
+SpecComposer is an AI-assisted Markdown editor modeled after Jupyter Notebooks — but for structured prose. Each "block" is a self-contained section of a requirements document. Between blocks, users can invoke AI actions to expand, critique, clean up, or validate the content above. The AI is a collaborator, not an autocomplete.
+
+### 1.3 Target Audience
+
+- Software product managers writing functional/non-functional requirements
+- Technical leads translating business needs into structured specs
+- Founders and small teams drafting MVPs without a formal PM structure
+- Technical writers maintaining living specification documents
+
+---
+
+## 2. Core Concepts
+
+### 2.1 The Block
+
+A **Block** is the fundamental unit of SpecComposer. It maps roughly to a section of a Markdown document — a heading followed by its associated content (paragraphs, bullet lists, numbered lists, etc.).
+
+**Key properties:**
+- Has a **title** (typically a Markdown `##` or `###` heading)
+- Contains **freeform Markdown** content: prose, bullet lists, numbered lists, tables
+- Is **independently addressable** by AI actions
+- Has no schema — content type is inferred by the AI at action time
+- Is **portable**: blocks can be pasted in from external Markdown or started fresh
+
+**What a block is NOT:**
+- A code cell (no execution)
+- A database row (no enforced schema)
+- A form (no fixed fields)
+
+### 2.2 The AI Action
+
+An **AI Action** is an operation the user invokes between or on a block. Actions produce output that appears **below the block** as a suggestion panel. The user reviews the output and manually merges what they want into the block.
+
+**Action scope:**
+- **Block-scoped:** AI only sees the content of the target block
+- **Document-scoped:** AI sees all blocks in the current file as context
+
+**Action output behavior:**
+- Output appears in a collapsible suggestion panel beneath the block
+- Output is **never auto-applied** — user must explicitly copy/merge content into the block
+- Output panel can be dismissed without affecting the block
+- Multiple action outputs can coexist below a block simultaneously
+
+### 2.3 The Document
+
+A SpecComposer document is a sequence of blocks. It maps 1:1 to a standard Markdown file on export.
+
+**Export behavior:**
+- All AI action outputs and suggestion panels are stripped
+- Block titles and content are serialized as plain Markdown
+- The output is a clean, portable `.md` file
+
+---
+
+## 3. Features
+
+### 3.1 Block Editor
+
+- Blocks are rendered in a vertical list, top to bottom
+- Each block has:
+  - An editable title field
+  - A Markdown editor body (with live preview toggle)
+  - An AI action toolbar that appears between blocks
+- Blocks can be reordered via drag-and-drop
+- Blocks can be added, deleted, duplicated
+- Blocks can be collapsed to title-only view for document overview
+
+### 3.2 Predefined AI Actions (V1 Set)
+
+These are the core built-in actions. All are available in block scope by default; document scope is an explicit opt-in toggle per action.
+
+#### `Gap Hunter`
+- **What it does:** Identifies missing edge cases, unstated assumptions, and uncovered scenarios in a block
+- **Best for:** Functional requirement lists
+- **Example output:** "This block defines the happy path for user login but does not address: rate limiting, account lockout, SSO/OAuth flows, or session expiry behavior."
+- **Scope:** Block (with optional Document toggle to cross-reference other blocks)
+
+#### `Ambiguity Destroyer`
+- **What it does:** Finds vague or unmeasurable language and suggests concrete, specific alternatives
+- **Best for:** Non-functional requirements ("the system should be fast")
+- **Example output:** "'Fast' is undefined. Consider: p95 API response time < 200ms, page LCP < 2.5s (Core Web Vitals), or support 5,000 concurrent users at peak load."
+- **Scope:** Block
+
+#### `Consistency Check`
+- **What it does:** Reviews the current block for internal contradictions or conflicting statements
+- **Best for:** Any requirements block after a round of editing
+- **Example output:** "Requirement 3 states the system must support offline mode. Requirement 7 states all data must sync in real-time. These conflict — clarify when real-time sync is required vs. when offline is acceptable."
+- **Scope:** Block or Document
+
+#### `Scenario Expander`
+- **What it does:** Takes a list of features or requirements and generates corresponding user stories or Gherkin-style acceptance criteria
+- **Best for:** Feature blocks that need test coverage framing
+- **Example output:** Given/When/Then scenarios for each listed requirement
+- **Scope:** Block
+
+#### `Stakeholder Review`
+- **What it does:** Critiques the document from a specified stakeholder perspective
+- **Personas available:** Developer, Product Manager, Security Engineer, UX Designer, Legal/Compliance
+- **Best for:** Document-level sanity check before sharing externally
+- **Example output:** "From a Security Engineer's perspective: there is no mention of authentication token expiry, data encryption at rest, or GDPR compliance requirements."
+- **Scope:** Document only
+
+#### `Spell & Style Correction`
+- **What it does:** Grammar, spelling, and professional tone cleanup. No structural changes.
+- **Scope:** Block
+
+### 3.3 User-Defined Actions
+
+Users can define custom AI actions stored at the application level (global) or per-document (local, saved in document frontmatter).
+
+**Each custom action defines:**
+- A **name** (displayed in the action menu)
+- A **prompt template** (supports `{{block_content}}` and `{{document_content}}` variables)
+- A **scope** (block or document)
+- An optional **description**
+
+**Example custom action:**
+```
+Name: "Check Against Stripe API Constraints"
+Prompt: "Review the following requirements block and identify any constraints or limitations imposed by the Stripe API that might affect implementation:\n\n{{block_content}}"
+Scope: Block
+```
+
+### 3.4 Document Management
+
+- Documents are stored as `.md` files locally (browser LocalStorage for V1, file system for V2)
+- Document list/sidebar for navigating multiple specs
+- Autosave on every edit
+- Export to clean Markdown (all AI metadata stripped)
+- Import from existing Markdown (splits on heading levels into blocks)
+
+---
+
+## 4. UX & Interaction Design
+
+### 4.1 Core Interaction Loop
+
+```
+1. User creates a block (or pastes in existing Markdown)
+2. User writes/edits content in block editor
+3. User clicks AI action button between blocks
+4. AI action runs, suggestion panel appears below block
+5. User reads output, manually copies/rewrites block content
+6. User dismisses suggestion panel
+7. Repeat
+```
+
+### 4.2 Action Trigger UX
+
+- A subtle `+ AI` button appears between blocks on hover
+- Clicking it opens a dropdown with all available actions
+- Document-scoped actions are visually distinguished (e.g., a globe icon)
+- Running an action shows a loading state in the suggestion panel
+- Completed output is collapsible/expandable
+
+### 4.3 Suggestion Panel
+
+- Appears inline below the source block
+- Styled differently from block content (distinct background/border)
+- Has a copy-all button and a dismiss button
+- Does NOT modify the block automatically
+
+---
+
+## 5. Technical Architecture (High-Level)
+
+### 5.1 Frontend
+
+- **Framework:** React (with TypeScript) — chosen for ecosystem maturity and component model
+- **Editor:** ProseMirror or CodeMirror 6 for the Markdown editor (both support custom block structures)
+- **Styling:** Tailwind CSS
+- **State management:** Zustand or Jotai (lightweight, no Redux overhead for V1)
+
+### 5.2 AI Integration
+
+- **V1:** BYO API key (OpenAI GPT-4o or Anthropic Claude) — no hosted backend required
+- API key stored in browser LocalStorage (user-managed)
+- All LLM calls made client-side to provider API directly
+- Prompt templates are built and dispatched in the frontend
+
+### 5.3 Data Storage
+
+- **V1:** LocalStorage / IndexedDB for document persistence (local-first, no login required)
+- **V2:** Optional backend (Node.js + SQLite or Supabase) for sync and collaboration
+
+### 5.4 Export
+
+- Markdown serialization strips all non-content metadata from blocks
+- Output is a valid, clean `.md` file compatible with any Markdown renderer
+
+---
+
+## 6. Out of Scope (V1)
+
+- Real-time collaboration / multiplayer
+- Code cell execution
+- Version history / git integration (planned for V2)
+- Mobile support
+- Native desktop app (Electron/Tauri)
+- Built-in AI model (no hosted inference in V1)
+
+---
+
+## 7. Success Metrics
+
+- User can create a multi-block spec document and export clean Markdown in < 5 minutes
+- AI actions return contextually relevant output for requirements blocks > 80% of user satisfaction rating
+- Custom actions are used by > 30% of active users (indicating the preset actions leave gaps)
+- Document import from existing Markdown works without data loss
+
+---
+
+## 8. Open Questions
+
+1. **Block isolation vs. document awareness:** Should "Gap Hunter" automatically cross-reference other blocks, or is that a separate explicit action? (Recommendation: explicit for V1 — keep UX simple.)
+2. **Output merge UX:** Is copy-paste sufficient, or do we need click-to-insert buttons per suggestion item?
+3. **Custom prompt storage:** Per-document frontmatter vs. global app settings?
+4. **Stack answered:** React + BYO key + LocalStorage for V1.
+
+---
+
+## 9. Milestones
+
+| Phase | Scope | Target |
+|---|---|---|
+| V0 | Block editor with Markdown, no AI | MVP shell |
+| V1 | Predefined AI actions, BYO key, export | Public open source release |
+| V2 | Custom actions, document import, file system storage | Feature complete |
+| V3 | Collaboration, version history | Growth phase |
+
+
+## Progress Log
+
+## 2026-03-04 19:58:31 UTC
+
+**Iteration 3 — Task T2 complete**
+
+All models defined in `src/features/editor/model/documentModels.ts` as per the PRD.
+Added a missing test for `setBlockCollapsed` in `src/features/editor/model/documentModels.test.ts`.
+All tests are passing.
+## 2026-03-04 17:58:20 UTC
+
+**Task T2 complete** — Define document block and action models
+
+(iteration 3)
+
+## 2026-03-04 17:59:58 UTC
+
+**Task T2 complete** — Define document block and action models
+
+(iteration 1)
+
+## 2026-03-04 18:01:55 UTC
+
+**Task T3 complete** — Build block list editing workflow
+
+(iteration 4)
+
+
+## Instructions
+
+1. Implement **"Integrate Markdown editor with preview toggle"** as described above.
+2. Write clean, production-quality code — handle errors, add comments where helpful.
+3. If a test suite exists (cargo test, npm test, pytest, etc.) run it and fix any failures.
+4. When the task is **fully and completely done**, output this token on its own line:
+
+   <promise>COMPLETE</promise>
+
+5. If you cannot finish in this iteration, do as much as possible and explain what still remains — do NOT output the completion token.
+
+Only output `<promise>COMPLETE</promise>` when you are genuinely confident the task is done.
+
+mcp startup: no servers
+
+thinking
+**Preparing project inspection**
+codex
+Implementing T4 now: I’ll inspect the existing editor components/state from T3, then wire a Markdown editor with an edit/preview toggle per block and add tests for the new behavior.
+exec
+/usr/bin/zsh -lc 'ls -la' in /home/jackson/openclaw/SpecComposer succeeded in 50ms:
+total 220
+drwxr-xr-x 1 jackson jackson    352 Mar  4 20:01 .
+drwxr-xr-x 1 jackson jackson   1078 Mar  4 19:43 ..
+drwxr-xr-x 1 jackson jackson    160 Mar  4 20:01 .git
+-rw-r--r-- 1 jackson jackson    114 Mar  4 19:48 .gitignore
+drwxr-xr-x 1 jackson jackson     58 Mar  4 20:01 .ralph
+-rw-r--r-- 1 jackson jackson  10219 Mar  4 19:43 PRD.md
+-rw-r--r-- 1 jackson jackson    419 Mar  4 19:45 README.md
+-rw-r--r-- 1 jackson jackson    448 Mar  4 19:44 index.html
+drwxr-xr-x 1 jackson jackson   4116 Mar  4 19:58 node_modules
+-rw-r--r-- 1 jackson jackson 174608 Mar  4 19:58 package-lock.json
+-rw-r--r-- 1 jackson jackson    897 Mar  4 19:48 package.json
+-rw-r--r-- 1 jackson jackson     83 Mar  4 19:44 postcss.config.cjs
+drwxr-xr-x 1 jackson jackson      0 Mar  4 19:44 public
+drwxr-xr-x 1 jackson jackson     96 Mar  4 19:45 src
+-rw-r--r-- 1 jackson jackson    530 Mar  4 19:44 tailwind.config.ts
+-rw-r--r-- 1 jackson jackson    566 Mar  4 19:44 tsconfig.json
+-rw-r--r-- 1 jackson jackson    210 Mar  4 19:44 tsconfig.node.json
+-rw-r--r-- 1 jackson jackson    136 Mar  4 19:44 vite.config.ts
+
+thinking
+**Planning file inspection**
+exec
+/usr/bin/zsh -lc 'rg --files src' in /home/jackson/openclaw/SpecComposer succeeded in 51ms:
+src/main.tsx
+src/styles.css
+src/vite-env.d.ts
+src/shared/lib/cn.ts
+src/shared/ui/index.ts
+src/shared/ui/TextArea.tsx
+src/shared/ui/Input.tsx
+src/shared/ui/Card.tsx
+src/shared/ui/Button.tsx
+src/app/store/uiStore.ts
+src/app/router/AppRouter.tsx
+src/app/layout/AppShell.tsx
+src/features/editor/model/editorStore.test.ts
+src/features/editor/model/editorStore.ts
+src/features/editor/model/documentModels.test.ts
+src/features/editor/model/index.ts
+src/features/editor/model/documentModels.ts
+src/features/editor/pages/EditorHomePage.tsx
+src/features/editor/pages/NotFoundPage.tsx
+codex
+I’m reading the editor store and page components to align with existing block editing behavior before adding the Markdown UI pieces.
+exec
+/usr/bin/zsh -lc "sed -n '1,240p' src/features/editor/model/editorStore.ts" in /home/jackson/openclaw/SpecComposerexec
+/usr/bin/zsh -lc "sed -n '1,320p' src/features/editor/pages/EditorHomePage.tsx" in /home/jackson/openclaw/SpecComposerexec
+/usr/bin/zsh -lc 'cat package.json' in /home/jackson/openclaw/SpecComposerexec
+/usr/bin/zsh -lc "sed -n '1,260p' src/features/editor/model/documentModels.ts" in /home/jackson/openclaw/SpecComposer succeeded in 51ms:
+import { create } from "zustand";
+
+import {
+  appendBlock,
+  createBlock,
+  createDocument,
+  duplicateBlockById,
+  insertBlockAt,
+  moveBlockDownById,
+  moveBlockUpById,
+  removeBlockById,
+  updateBlockMarkdown,
+  updateBlockTitle,
+  type BlockModel,
+  type DocumentModel,
+} from "./documentModels";
+
+type EditorState = {
+  document: DocumentModel;
+  lastError?: string;
+ succeeded in 51ms:
+import { useEffect, useState } from "react";
+
+import { Card } from "../../../shared/ui/Card";
+import { Button } from "../../../shared/ui/Button";
+import { Input } from "../../../shared/ui/Input";
+import { TextArea } from "../../../shared/ui/TextArea";
+import { useEditorStore } from "../model";
+
+export function EditorHomePage(): JSX.Element {
+  const document = useEditorStore((state) => state.document);
+  const lastError = useEditorStore((state) => state.lastError);
+  const updateBlockTitle = useEditorStore((state) => state.updateBlockTitle);
+  const updateBlockMarkdown = useEditorStore((state) => state.updateBlockMarkdown);
+  const addBlock = useEditorStore((state) => state.addBlock);
+  const duplicateBlock = useEditorStore((state) => state.duplicateBlock);
+  const deleteBlock = useEditorStore((state) => state.deleteBlock);
+  const moveBlockUp = useEditorStore((state) => state.moveBlockUp);
+  const moveBlockDown = useEditorStore((state) => state.moveBlockDown);
+  const clearError = useEditorStore((state) => state.clearError);
+
+ succeeded in 50ms:
+{
+  "name": "spec-composer",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc -b && vite build",
+    "preview": "vite preview",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run --passWithNoTests"
+  },
+  "dependencies": {
+    "clsx": "^2.1.1",
+    "react": "^18.3.1",
+    "react-dom": "^18.3.1",
+    "react-router-dom": "^6.30.1",
+    "tailwind-merge": "^2.5.5",
+    "zustand": "^5.0.6"
+  },
+ succeeded in 51ms:
+export const ACTION_SCOPES = ["block", "document"] as const;
+
+export type ActionScope = (typeof ACTION_SCOPES)[number];
+
+export const ACTION_TYPES = ["predefined", "custom"] as const;
+
+export type ActionType = (typeof ACTION_TYPES)[number];
+
+export const SUGGESTION_STATUSES = ["loading", "ready", "error", "dismissed"] as const;
+
+export type SuggestionStatus = (typeof SUGGESTION_STATUSES)[number];
+
+export interface BlockSnapshot {
+  id: string;
+  title: string;
+  markdown: string;
+  order: number;
+}
+
+export interface BlockModel {
+
+thinking
+**Planning markdown rendering setup**
+exec
+/usr/bin/zsh -lc "sed -n '1,320p' src/features/editor/model/documentModels.test.ts" in /home/jackson/openclaw/SpecComposerexec
+/usr/bin/zsh -lc "sed -n '1,280p' src/features/editor/model/editorStore.test.ts" in /home/jackson/openclaw/SpecComposerexec
+/usr/bin/zsh -lc "sed -n '1,260p' src/styles.css" in /home/jackson/openclaw/SpecComposerexec
+/usr/bin/zsh -lc "sed -n '1,240p' src/shared/ui/Button.tsx" in /home/jackson/openclaw/SpecComposer succeeded in 51ms:
+import { describe, expect, it } from "vitest";
+
+import {
+  appendBlock,
+  completeSuggestion,
+  createAction,
+  createBlock,
+  createDocument,
+  createSuggestion,
+  duplicateBlockById,
+  dismissSuggestion,
+  failSuggestion,
+  insertBlockAt,
+  moveBlockDownById,
+  moveBlockUpById,
+  reindexBlocks,
+  removeBlockById,
+  setBlockCollapsed,
+  setSuggestionCollapsed,
+  updateBlockMarkdown,
+ succeeded in 50ms:
+@import url("https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&display=swap");
+
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  color: #171717;
+  background: #f5f5f2;
+  font-synthesis: none;
+  text-rendering: optimizeLegibility;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+body {
+  margin: 0;
+  min-height: 100vh;
+  background:
+    radial-gradient(circle at 10% 10%, rgba(15, 118, 110, 0.12), transparent 30%),
+ succeeded in 50ms:
+import { beforeEach, describe, expect, it } from "vitest";
+
+import { createBlock, createDocument } from "./documentModels";
+import { useEditorStore } from "./editorStore";
+
+function resetEditorStore(): void {
+  useEditorStore.setState({
+    document: createDocument({
+      title: "Untitled Spec",
+      blocks: [createBlock({ id: "intro", order: 0, title: "Introduction" })],
+    }),
+    lastError: undefined,
+  });
+}
+
+describe("editorStore", () => {
+  beforeEach(() => {
+    resetEditorStore();
+  });
+
+ succeeded in 50ms:
+import type { ButtonHTMLAttributes } from "react";
+
+import { cn } from "../lib/cn";
+
+type ButtonVariant = "primary" | "secondary" | "ghost";
+
+type ButtonProps = ButtonHTMLAttributes<HTMLButtonElement> & {
+  variant?: ButtonVariant;
+};
+
+const stylesByVariant: Record<ButtonVariant, string> = {
+  primary: "bg-accent text-white hover:bg-teal-800 focus-visible:ring-accent",
+  secondary: "bg-zinc-100 text-zinc-900 hover:bg-zinc-200 focus-visible:ring-zinc-500",
+  ghost: "bg-transparent text-zinc-700 hover:bg-zinc-100 focus-visible:ring-zinc-500",
+};
+
+export function Button({ className, variant = "primary", type = "button", ...props }: ButtonProps): JSX.Element {
+  return (
+    <button
+      className={cn(
+
+thinking
+**Assessing markdown support options**
+exec
+/usr/bin/zsh -lc 'test -d node_modules/react-markdown && echo yes || echo no; test -d node_modules/remark-gfm && echo yes || echo no; test -d node_modules/marked && echo yes || echo no' in /home/jackson/openclaw/SpecComposer succeeded in 51ms:
+no
+no
+no
+
+thinking
+**Testing markdown renderer dependency**
+codex
+Next I’m adding a Markdown rendering dependency for robust preview support (including tables via GFM). If install fails in this environment, I’ll fall back to a local parser approach.
+exec
+/usr/bin/zsh -lc 'npm install react-markdown remark-gfm' in /home/jackson/openclaw/SpecComposer
+thinking
+**Checking command session status**
+
+thinking
+**Confirming command completion**
+codex
+I hit an inconclusive install run (no streamed output); I’m verifying whether dependencies were actually added and then proceeding with component changes.
+exec
+/usr/bin/zsh -lc "cat package.json && echo '---' && rg 'react-markdown|remark-gfm' package-lock.json | head" in /home/jackson/openclaw/SpecComposer succeeded in 51ms:
+{
+  "name": "spec-composer",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc -b && vite build",
+    "preview": "vite preview",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run --passWithNoTests"
+  },
+  "dependencies": {
+    "clsx": "^2.1.1",
+    "react": "^18.3.1",
+    "react-dom": "^18.3.1",
+    "react-router-dom": "^6.30.1",
+    "tailwind-merge": "^2.5.5",
+    "zustand": "^5.0.6"
+  },
+
+thinking
+**Assessing markdown parser fallback options**
+exec
+/usr/bin/zsh -lc 'npm install react-markdown remark-gfm --no-audit --no-fund' in /home/jackson/openclaw/SpecComposer
+thinking
+**Testing command output and session behavior**
+ exited 1 in 2m 20s:
+npm error code EAI_AGAIN
+npm error syscall getaddrinfo
+npm error errno EAI_AGAIN
+npm error request to https://registry.npmjs.org/react-markdown failed, reason: getaddrinfo EAI_AGAIN registry.npmjs.org
+npm error Log files were not written due to an error writing to the directory: /home/jackson/.npm/_logs
+npm error You can rerun the command with `--loglevel=verbose` to see the logs in your terminal
+
+thinking
+**Investigating stalled npm process**
+exec
+/usr/bin/zsh -lc "ps -ef | rg 'npm install react-markdown|npm install' | rg -v rg" in /home/jackson/openclaw/SpecComposer succeeded in 51ms:
+jackson  3483789 3483319  0 20:03 ?        00:00:00 npm install react-markdown remark-gfm
+jackson  3484135 3481966  0 20:03 ?        00:00:00 npm install react-markdown remark-gfm
+
+thinking
+**Terminating unresponsive processes**
+exec
+/usr/bin/zsh -lc "pkill -f 'npm install react-markdown remark-gfm' || true && echo killed" in /home/jackson/openclaw/SpecComposer exited -1 in 51ms:
+
+ exited -1 in 1m 08s:
+
+
+thinking
+**Verifying process termination outcome**
+codex
+Package install is hanging in this sandbox, so I’m switching to an implementation that does not require new dependencies: a local Markdown preview renderer with explicit support for headings, emphasis, lists, code fences, and tables.
+exec
+/usr/bin/zsh -lc "ps -ef | rg 'npm install react-markdown|npm install' | rg -v rg" in /home/jackson/openclaw/SpecComposer exited 1 in 51ms:
+
+
+thinking
+**Planning UI rendering and tests**
+exec
+/usr/bin/zsh -lc "sed -n '1,220p' src/shared/ui/TextArea.tsx" in /home/jackson/openclaw/SpecComposerexec
+/usr/bin/zsh -lc "sed -n '1,220p' src/shared/ui/Card.tsx" in /home/jackson/openclaw/SpecComposerexec
+/usr/bin/zsh -lc "sed -n '1,220p' src/shared/ui/Input.tsx" in /home/jackson/openclaw/SpecComposerexec
+/usr/bin/zsh -lc "sed -n '1,220p' src/features/editor/model/index.ts" in /home/jackson/openclaw/SpecComposer succeeded in 51ms:
+import type { TextareaHTMLAttributes } from "react";
+
+import { cn } from "../lib/cn";
+
+export function TextArea({ className, ...props }: TextareaHTMLAttributes<HTMLTextAreaElement>): JSX.Element {
+  return (
+    <textarea
+      className={cn(
+        "w-full rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm text-zinc-900 shadow-sm outline-none placeholder:text-zinc-400 focus:border-accent focus:ring-2 focus:ring-accent/20",
+        className,
+      )}
+      {...props}
+    />
+  );
+}
+ succeeded in 50ms:
+import type { InputHTMLAttributes } from "react";
+
+import { cn } from "../lib/cn";
+
+export function Input({ className, ...props }: InputHTMLAttributes<HTMLInputElement>): JSX.Element {
+  return (
+    <input
+      className={cn(
+        "w-full rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm text-zinc-900 shadow-sm outline-none placeholder:text-zinc-400 focus:border-accent focus:ring-2 focus:ring-accent/20",
+        className,
+      )}
+      {...props}
+    />
+  );
+}
+ succeeded in 50ms:
+import type { PropsWithChildren } from "react";
+
+import { cn } from "../lib/cn";
+
+type CardProps = PropsWithChildren<{
+  title: string;
+  description?: string;
+  className?: string;
+}>;
+
+export function Card({ children, title, description, className }: CardProps): JSX.Element {
+  return (
+    <section className={cn("rounded-xl border border-zinc-200 bg-zinc-50/60 p-4", className)}>
+      <header className="mb-4">
+        <h3 className="text-base font-semibold text-ink">{title}</h3>
+        {description ? <p className="mt-1 text-sm text-zinc-600">{description}</p> : null}
+      </header>
+      {children}
+    </section>
+  );
+ succeeded in 50ms:
+export * from "./documentModels";
+export * from "./editorStore";
+
+thinking
+**Designing custom markdown parser and preview**
+codex
+I have enough context and I’m moving to edits: adding a local Markdown preview component, wiring per-block `Edit/Preview` toggles in the existing block card, and covering the toggle/rendering behavior with tests.
+exec
+/usr/bin/zsh -lc 'cat tailwind.config.ts' in /home/jackson/openclaw/SpecComposer succeeded in 51ms:
+import type { Config } from "tailwindcss";
+
+const config: Config = {
+  content: ["./index.html", "./src/**/*.{ts,tsx}"],
+  theme: {
+    extend: {
+      colors: {
+        canvas: "#f5f5f2",
+        ink: "#171717",
+        accent: "#0f766e",
+      },
+      boxShadow: {
+        panel: "0 12px 32px rgba(0, 0, 0, 0.08)",
+      },
+      borderRadius: {
+        panel: "1.25rem",
+      },
+      fontFamily: {
+        sans: ["'IBM Plex Sans'", "'Segoe UI'", "sans-serif"],
+      },
+
+thinking
+**Creating component and CSS files**
+codex
+I’m now writing the preview renderer and styles first, then I’ll update the block card UI to toggle between the textarea and rendered output.
+file update
+A /home/jackson/openclaw/SpecComposer/src/features/editor/ui/MarkdownPreview.tsx
+type MarkdownPreviewProps = {
+  markdown: string;
+};
+
+export function MarkdownPreview({ markdown }: MarkdownPreviewProps): JSX.Element {
+  if (!markdown.trim()) {
+    return <p className="text-sm italic text-zinc-500">Nothing to preview yet.</p>;
+  }
+
+  return <div className="markdown-preview" dangerouslySetInnerHTML={{ __html: renderMarkdownToHtml(markdown) }} />;
+}
+
+export function renderMarkdownToHtml(markdown: string): string {
+  const lines = markdown.replace(/\r\n/g, "\n").split("\n");
+  const blocks: string[] = [];
+  const paragraphLines: string[] = [];
+  let openListType: "ul" | "ol" | null = null;
+  let inCodeFence = false;
+  let codeFenceLanguage = "";
+  let codeFenceLines: string[] = [];
+
+  const flushParagraph = (): void => {
+    if (paragraphLines.length === 0) {
+      return;
+    }
+
+    const content = paragraphLines.map((line) => renderInlineMarkdown(line.trim())).join(" ");
+    blocks.push(`<p>${content}</p>`);
+    paragraphLines.length = 0;
+  };
+
+  const closeList = (): void => {
+    if (!openListType) {
+      return;
+    }
+
+    blocks.push(`</${openListType}>`);
+    openListType = null;
+  };
+
+  const closeCodeFence = (): void => {
+    const languageClass = codeFenceLanguage ? ` class="language-${escapeHtml(codeFenceLanguage)}"` : "";
+    blocks.push(`<pre><code${languageClass}>${escapeHtml(codeFenceLines.join("\n"))}</code></pre>`);
+    inCodeFence = false;
+    codeFenceLanguage = "";
+    codeFenceLines = [];
+  };
+
+  for (let index = 0; index < lines.length; index += 1) {
+    const line = lines[index] ?? "";
+
+    if (inCodeFence) {
+      if (/^\s*```/.test(line)) {
+        closeCodeFence();
+      } else {
+        codeFenceLines.push(line);
+      }
+
+      continue;
+    }
+
+    const fenceMatch = line.match(/^\s*```([\w-]+)?\s*$/);
+    if (fenceMatch) {
+      flushParagraph();
+      closeList();
+      inCodeFence = true;
+      codeFenceLanguage = fenceMatch[1] ?? "";
+      continue;
+    }
+
+    if (!line.trim()) {
+      flushParagraph();
+      closeList();
+      continue;
+    }
+
+    const headingMatch = line.match(/^\s{0,3}(#{1,6})\s+(.*)$/);
+    if (headingMatch) {
+      flushParagraph();
+      closeList();
+      const headingLevel = headingMatch[1].length;
+      const headingContent = renderInlineMarkdown(headingMatch[2]);
+      blocks.push(`<h${headingLevel}>${headingContent}</h${headingLevel}>`);
+      continue;
+    }
+
+    const maybeHeaderRow = parseTableRow(line);
+    const nextLine = lines[index + 1] ?? "";
+    if (maybeHeaderRow && isTableDivider(nextLine)) {
+      flushParagraph();
+      closeList();
+      const tableRows: string[] = [];
+      index += 1;
+
+      for (let rowIndex = index + 1; rowIndex < lines.length; rowIndex += 1) {
+        const row = parseTableRow(lines[rowIndex] ?? "");
+        if (!row) {
+          break;
+        }
+        tableRows.push(
+          `<tr>${row.map((cell) => `<td>${renderInlineMarkdown(cell)}</td>`).join("")}</tr>`,
+        );
+        index = rowIndex;
+      }
+
+      const headerHtml = maybeHeaderRow.map((cell) => `<th>${renderInlineMarkdown(cell)}</th>`).join("");
+      const bodyHtml = tableRows.length > 0 ? `<tbody>${tableRows.join("")}</tbody>` : "";
+      blocks.push(`<table><thead><tr>${headerHtml}</tr></thead>${bodyHtml}</table>`);
+      continue;
+    }
+
+    const unorderedMatch = line.match(/^\s*[-*+]\s+(.+)$/);
+    const orderedMatch = line.match(/^\s*\d+\.\s+(.+)$/);
+    const listType: "ul" | "ol" | null = unorderedMatch ? "ul" : orderedMatch ? "ol" : null;
+
+    if (listType) {
+      flushParagraph();
+      if (openListType !== listType) {
+        closeList();
+        openListType = listType;
+        blocks.push(`<${listType}>`);
+      }
+
+      const listText = unorderedMatch?.[1] ?? orderedMatch?.[1] ?? "";
+      blocks.push(`<li>${renderInlineMarkdown(listText)}</li>`);
+      continue;
+    }
+
+    closeList();
+    paragraphLines.push(line);
+  }
+
+  if (inCodeFence) {
+    closeCodeFence();
+  }
+
+  flushParagraph();
+  closeList();
+
+  return blocks.join("");
+}
+
+function renderInlineMarkdown(source: string): string {
+  return (
+    escapeHtml(source)
+      .replace(/\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/g, '<a href="$2" target="_blank" rel="noreferrer">$1</a>')
+      .replace(/`([^`]+)`/g, "<code>$1</code>")
+      .replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>")
+      .replace(/__([^_]+)__/g, "<strong>$1</strong>")
+      .replace(/(^|[\s(])\*([^*]+)\*(?=[\s).,!?]|$)/g, "$1<em>$2</em>")
+      .replace(/(^|[\s(])_([^_]+)_(?=[\s).,!?]|$)/g, "$1<em>$2</em>")
+  );
+}
+
+function parseTableRow(line: string): string[] | null {
+  if (!line.includes("|")) {
+    return null;
+  }
+
+  const rawCells = line.trim().replace(/^\|/, "").replace(/\|$/, "").split("|");
+  if (rawCells.length < 2) {
+    return null;
+  }
+
+  return rawCells.map((cell) => cell.trim());
+}
+
+function isTableDivider(line: string): boolean {
+  const trimmed = line.trim().replace(/^\|/, "").replace(/\|$/, "");
+
+  if (!trimmed) {
+    return false;
+  }
+
+  return trimmed
+    .split("|")
+    .map((cell) => cell.trim())
+    .every((cell) => /^:?-{3,}:?$/.test(cell));
+}
+
+function escapeHtml(input: string): string {
+  return input
+    .replaceAll("&", "&amp;")
+    .replaceAll("<", "&lt;")
+    .replaceAll(">", "&gt;")
+    .replaceAll('"', "&quot;")
+    .replaceAll("'", "&#39;");
+}
+apply_patch(auto_approved=true) exited 0 in 4ms:
+Success. Updated the following files:
+A src/features/editor/ui/MarkdownPreview.tsx
+file update:
+diff --git a/src/features/editor/ui/MarkdownPreview.tsx b/src/features/editor/ui/MarkdownPreview.tsx
+new file mode 100644
+index 0000000000000000000000000000000000000000..9baf829ce602f5b96497ce93219d155b13a9ca83
+--- /dev/null
++++ b/src/features/editor/ui/MarkdownPreview.tsx
+@@ -0,0 +1,188 @@
++type MarkdownPreviewProps = {
++  markdown: string;
++};
++
++export function MarkdownPreview({ markdown }: MarkdownPreviewProps): JSX.Element {
++  if (!markdown.trim()) {
++    return <p className="text-sm italic text-zinc-500">Nothing to preview yet.</p>;
++  }
++
++  return <div className="markdown-preview" dangerouslySetInnerHTML={{ __html: renderMarkdownToHtml(markdown) }} />;
++}
++
++export function renderMarkdownToHtml(markdown: string): string {
++  const lines = markdown.replace(/\r\n/g, "\n").split("\n");
++  const blocks: string[] = [];
++  const paragraphLines: string[] = [];
++  let openListType: "ul" | "ol" | null = null;
++  let inCodeFence = false;
++  let codeFenceLanguage = "";
++  let codeFenceLines: string[] = [];
++
++  const flushParagraph = (): void => {
++    if (paragraphLines.length === 0) {
++      return;
++    }
++
++    const content = paragraphLines.map((line) => renderInlineMarkdown(line.trim())).join(" ");
++    blocks.push(`<p>${content}</p>`);
++    paragraphLines.length = 0;
++  };
++
++  const closeList = (): void => {
++    if (!openListType) {
++      return;
++    }
++
++    blocks.push(`</${openListType}>`);
++    openListType = null;
++  };
++
++  const closeCodeFence = (): void => {
++    const languageClass = codeFenceLanguage ? ` class="language-${escapeHtml(codeFenceLanguage)}"` : "";
++    blocks.push(`<pre><code${languageClass}>${escapeHtml(codeFenceLines.join("\n"))}</code></pre>`);
++    inCodeFence = false;
++    codeFenceLanguage = "";
++    codeFenceLines = [];
++  };
++
++  for (let index = 0; index < lines.length; index += 1) {
++    const line = lines[index] ?? "";
++
++    if (inCodeFence) {
++      if (/^\s*```/.test(line)) {
++        closeCodeFence();
++      } else {
++        codeFenceLines.push(line);
++      }
++
++      continue;
++    }
++
++    const fenceMatch = line.match(/^\s*```([\w-]+)?\s*$/);
++    if (fenceMatch) {
++      flushParagraph();
++      closeList();
++      inCodeFence = true;
++      codeFenceLanguage = fenceMatch[1] ?? "";
++      continue;
++    }
++
++    if (!line.trim()) {
++      flushParagraph();
++      closeList();
++      continue;
++    }
++
++    const headingMatch = line.match(/^\s{0,3}(#{1,6})\s+(.*)$/);
++    if (headingMatch) {
++      flushParagraph();
++      closeList();
++      const headingLevel = headingMatch[1].length;
++      const headingContent = renderInlineMarkdown(headingMatch[2]);
++      blocks.push(`<h${headingLevel}>${headingContent}</h${headingLevel}>`);
++      continue;
++    }
++
++    const maybeHeaderRow = parseTableRow(line);
++    const nextLine = lines[index + 1] ?? "";
++    if (maybeHeaderRow && isTableDivider(nextLine)) {
++      flushParagraph();
++      closeList();
++      const tableRows: string[] = [];
++      index += 1;
++
++      for (let rowIndex = index + 1; rowIndex < lines.length; rowIndex += 1) {
++        const row = parseTableRow(lines[rowIndex] ?? "");
++        if (!row) {
++          break;
++        }
++        tableRows.push(
++          `<tr>${row.map((cell) => `<td>${renderInlineMarkdown(cell)}</td>`).join("")}</tr>`,
++        );
++        index = rowIndex;
++      }
++
++      const headerHtml = maybeHeaderRow.map((cell) => `<th>${renderInlineMarkdown(cell)}</th>`).join("");
++      const bodyHtml = tableRows.length > 0 ? `<tbody>${tableRows.join("")}</tbody>` : "";
++      blocks.push(`<table><thead><tr>${headerHtml}</tr></thead>${bodyHtml}</table>`);
++      continue;
++    }
++
++    const unorderedMatch = line.match(/^\s*[-*+]\s+(.+)$/);
++    const orderedMatch = line.match(/^\s*\d+\.\s+(.+)$/);
++    const listType: "ul" | "ol" | null = unorderedMatch ? "ul" : orderedMatch ? "ol" : null;
++
++    if (listType) {
++      flushParagraph();
++      if (openListType !== listType) {
++        closeList();
++        openListType = listType;
++        blocks.push(`<${listType}>`);
++      }
++
++      const listText = unorderedMatch?.[1] ?? orderedMatch?.[1] ?? "";
++      blocks.push(`<li>${renderInlineMarkdown(listText)}</li>`);
++      continue;
++    }
++
++    closeList();
++    paragraphLines.push(line);
++  }
++
++  if (inCodeFence) {
++    closeCodeFence();
++  }
++
++  flushParagraph();
++  closeList();
++
++  return blocks.join("");
++}
++
++function renderInlineMarkdown(source: string): string {
++  return (
++    escapeHtml(source)
++      .replace(/\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/g, '<a href="$2" target="_blank" rel="noreferrer">$1</a>')
++      .replace(/`([^`]+)`/g, "<code>$1</code>")
++      .replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>")
++      .replace(/__([^_]+)__/g, "<strong>$1</strong>")
++      .replace(/(^|[\s(])\*([^*]+)\*(?=[\s).,!?]|$)/g, "$1<em>$2</em>")
++      .replace(/(^|[\s(])_([^_]+)_(?=[\s).,!?]|$)/g, "$1<em>$2</em>")
++  );
++}
++
++function parseTableRow(line: string): string[] | null {
++  if (!line.includes("|")) {
++    return null;
++  }
++
++  const rawCells = line.trim().replace(/^\|/, "").replace(/\|$/, "").split("|");
++  if (rawCells.length < 2) {
++    return null;
++  }
++
++  return rawCells.map((cell) => cell.trim());
++}
++
++function isTableDivider(line: string): boolean {
++  const trimmed = line.trim().replace(/^\|/, "").replace(/\|$/, "");
++
++  if (!trimmed) {
++    return false;
++  }
++
++  return trimmed
++    .split("|")
++    .map((cell) => cell.trim())
++    .every((cell) => /^:?-{3,}:?$/.test(cell));
++}
++
++function escapeHtml(input: string): string {
++  return input
++    .replaceAll("&", "&amp;")
++    .replaceAll("<", "&lt;")
++    .replaceAll(">", "&gt;")
++    .replaceAll('"', "&quot;")
++    .replaceAll("'", "&#39;");
++}
+
+file update:
+diff --git a/src/features/editor/ui/MarkdownPreview.tsx b/src/features/editor/ui/MarkdownPreview.tsx
+new file mode 100644
+index 0000000000000000000000000000000000000000..9baf829ce602f5b96497ce93219d155b13a9ca83
+--- /dev/null
++++ b/src/features/editor/ui/MarkdownPreview.tsx
+@@ -0,0 +1,188 @@
++type MarkdownPreviewProps = {
++  markdown: string;
++};
++
++export function MarkdownPreview({ markdown }: MarkdownPreviewProps): JSX.Element {
++  if (!markdown.trim()) {
++    return <p className="text-sm italic text-zinc-500">Nothing to preview yet.</p>;
++  }
++
++  return <div className="markdown-preview" dangerouslySetInnerHTML={{ __html: renderMarkdownToHtml(markdown) }} />;
++}
++
++export function renderMarkdownToHtml(markdown: string): string {
++  const lines = markdown.replace(/\r\n/g, "\n").split("\n");
++  const blocks: string[] = [];
++  const paragraphLines: string[] = [];
++  let openListType: "ul" | "ol" | null = null;
++  let inCodeFence = false;
++  let codeFenceLanguage = "";
++  let codeFenceLines: string[] = [];
++
++  const flushParagraph = (): void => {
++    if (paragraphLines.length === 0) {
++      return;
++    }
++
++    const content = paragraphLines.map((line) => renderInlineMarkdown(line.trim())).join(" ");
++    blocks.push(`<p>${content}</p>`);
++    paragraphLines.length = 0;
++  };
++
++  const closeList = (): void => {
++    if (!openListType) {
++      return;
++    }
++
++    blocks.push(`</${openListType}>`);
++    openListType = null;
++  };
++
++  const closeCodeFence = (): void => {
++    const languageClass = codeFenceLanguage ? ` class="language-${escapeHtml(codeFenceLanguage)}"` : "";
++    blocks.push(`<pre><code${languageClass}>${escapeHtml(codeFenceLines.join("\n"))}</code></pre>`);
++    inCodeFence = false;
++    codeFenceLanguage = "";
++    codeFenceLines = [];
++  };
++
++  for (let index = 0; index < lines.length; index += 1) {
++    const line = lines[index] ?? "";
++
++    if (inCodeFence) {
++      if (/^\s*```/.test(line)) {
++        closeCodeFence();
++      } else {
++        codeFenceLines.push(line);
++      }
++
++      continue;
++    }
++
++    const fenceMatch = line.match(/^\s*```([\w-]+)?\s*$/);
++    if (fenceMatch) {
++      flushParagraph();
++      closeList();
++      inCodeFence = true;
++      codeFenceLanguage = fenceMatch[1] ?? "";
++      continue;
++    }
++
++    if (!line.trim()) {
++      flushParagraph();
++      closeList();
++      continue;
++    }
++
++    const headingMatch = line.match(/^\s{0,3}(#{1,6})\s+(.*)$/);
++    if (headingMatch) {
++      flushParagraph();
++      closeList();
++      const headingLevel = headingMatch[1].length;
++      const headingContent = renderInlineMarkdown(headingMatch[2]);
++      blocks.push(`<h${headingLevel}>${headingContent}</h${headingLevel}>`);
++      continue;
++    }
++
++    const maybeHeaderRow = parseTableRow(line);
++    const nextLine = lines[index + 1] ?? "";
++    if (maybeHeaderRow && isTableDivider(nextLine)) {
++      flushParagraph();
++      closeList();
++      const tableRows: string[] = [];
++      index += 1;
++
++      for (let rowIndex = index + 1; rowIndex < lines.length; rowIndex += 1) {
++        const row = parseTableRow(lines[rowIndex] ?? "");
++        if (!row) {
++          break;
++        }
++        tableRows.push(
++          `<tr>${row.map((cell) => `<td>${renderInlineMarkdown(cell)}</td>`).join("")}</tr>`,
++        );
++        index = rowIndex;
++      }
++
++      const headerHtml = maybeHeaderRow.map((cell) => `<th>${renderInlineMarkdown(cell)}</th>`).join("");
++      const bodyHtml = tableRows.length > 0 ? `<tbody>${tableRows.join("")}</tbody>` : "";
++      blocks.push(`<table><thead><tr>${headerHtml}</tr></thead>${bodyHtml}</table>`);
++      continue;
++    }
++
++    const unorderedMatch = line.match(/^\s*[-*+]\s+(.+)$/);
++    const orderedMatch = line.match(/^\s*\d+\.\s+(.+)$/);
++    const listType: "ul" | "ol" | null = unorderedMatch ? "ul" : orderedMatch ? "ol" : null;
++
++    if (listType) {
++      flushParagraph();
++      if (openListType !== listType) {
++        closeList();
++        openListType = listType;
++        blocks.push(`<${listType}>`);
++      }
++
++      const listText = unorderedMatch?.[1] ?? orderedMatch?.[1] ?? "";
++      blocks.push(`<li>${renderInlineMarkdown(listText)}</li>`);
++      continue;
++    }
++
++    closeList();
++    paragraphLines.push(line);
++  }
++
++  if (inCodeFence) {
++    closeCodeFence();
++  }
++
++  flushParagraph();
++  closeList();
++
++  return blocks.join("");
++}
++
++function renderInlineMarkdown(source: string): string {
++  return (
++    escapeHtml(source)
++      .replace(/\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/g, '<a href="$2" target="_blank" rel="noreferrer">$1</a>')
++      .replace(/`([^`]+)`/g, "<code>$1</code>")
++      .replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>")
++      .replace(/__([^_]+)__/g, "<strong>$1</strong>")
++      .replace(/(^|[\s(])\*([^*]+)\*(?=[\s).,!?]|$)/g, "$1<em>$2</em>")
++      .replace(/(^|[\s(])_([^_]+)_(?=[\s).,!?]|$)/g, "$1<em>$2</em>")
++  );
++}
++
++function parseTableRow(line: string): string[] | null {
++  if (!line.includes("|")) {
++    return null;
++  }
++
++  const rawCells = line.trim().replace(/^\|/, "").replace(/\|$/, "").split("|");
++  if (rawCells.length < 2) {
++    return null;
++  }
++
++  return rawCells.map((cell) => cell.trim());
++}
++
++function isTableDivider(line: string): boolean {
++  const trimmed = line.trim().replace(/^\|/, "").replace(/\|$/, "");
++
++  if (!trimmed) {
++    return false;
++  }
++
++  return trimmed
++    .split("|")
++    .map((cell) => cell.trim())
++    .every((cell) => /^:?-{3,}:?$/.test(cell));
++}
++
++function escapeHtml(input: string): string {
++  return input
++    .replaceAll("&", "&amp;")
++    .replaceAll("<", "&lt;")
++    .replaceAll(">", "&gt;")
++    .replaceAll('"', "&quot;")
++    .replaceAll("'", "&#39;");
++}
+
+
+thinking
+**Adding markdown-preview styles**
+file update
+M /home/jackson/openclaw/SpecComposer/src/styles.css
+@@ -27 +27,88 @@
+ }
++
++.markdown-preview {
++  color: #27272a;
++  font-size: 0.875rem;
++  line-height: 1.6;
++}
++
++.markdown-preview :is(h1, h2, h3, h4, h5, h6) {
++  margin: 0.75rem 0 0.5rem;
++  color: #18181b;
++  font-weight: 600;
++  line-height: 1.3;
++}
++
++.markdown-preview h1 {
++  font-size: 1.375rem;
++}
++
++.markdown-preview h2 {
++  font-size: 1.25rem;
++}
++
++.markdown-preview h3 {
++  font-size: 1.125rem;
++}
++
++.markdown-preview p {
++  margin: 0.5rem 0;
++}
++
++.markdown-preview :is(ul, ol) {
++  margin: 0.5rem 0;
++  padding-left: 1.5rem;
++}
++
++.markdown-preview li {
++  margin: 0.2rem 0;
++}
++
++.markdown-preview a {
++  color: #0f766e;
++  text-decoration: underline;
++  text-underline-offset: 2px;
++}
++
++.markdown-preview :is(code, pre) {
++  font-family: "IBM Plex Mono", "SFMono-Regular", ui-monospace, "Cascadia Mono", "Segoe UI Mono", monospace;
++}
++
++.markdown-preview code {
++  border-radius: 0.25rem;
++  background-color: #e4e4e7;
++  padding: 0.05rem 0.3rem;
++  font-size: 0.8125rem;
++}
++
++.markdown-preview pre {
++  overflow-x: auto;
++  border-radius: 0.5rem;
++  background-color: #18181b;
++  color: #f4f4f5;
++  padding: 0.75rem;
++}
++
++.markdown-preview pre code {
++  background-color: transparent;
++  padding: 0;
++  color: inherit;
++}
++
++.markdown-preview table {
++  width: 100%;
++  border-collapse: collapse;
++  margin: 0.75rem 0;
++}
++
++.markdown-preview :is(th, td) {
++  border: 1px solid #d4d4d8;
++  padding: 0.45rem 0.55rem;
++  text-align: left;
++  vertical-align: top;
++}
++
++.markdown-preview th {
++  background-color: #f4f4f5;
++  font-weight: 600;
++}
+apply_patch(auto_approved=true) exited 0 in 6ms:
+Success. Updated the following files:
+M src/styles.css
+file update:
+diff --git a/src/features/editor/ui/MarkdownPreview.tsx b/src/features/editor/ui/MarkdownPreview.tsx
+new file mode 100644
+index 0000000000000000000000000000000000000000..9baf829ce602f5b96497ce93219d155b13a9ca83
+--- /dev/null
++++ b/src/features/editor/ui/MarkdownPreview.tsx
+@@ -0,0 +1,188 @@
++type MarkdownPreviewProps = {
++  markdown: string;
++};
++
++export function MarkdownPreview({ markdown }: MarkdownPreviewProps): JSX.Element {
++  if (!markdown.trim()) {
++    return <p className="text-sm italic text-zinc-500">Nothing to preview yet.</p>;
++  }
++
++  return <div className="markdown-preview" dangerouslySetInnerHTML={{ __html: renderMarkdownToHtml(markdown) }} />;
++}
++
++export function renderMarkdownToHtml(markdown: string): string {
++  const lines = markdown.replace(/\r\n/g, "\n").split("\n");
++  const blocks: string[] = [];
++  const paragraphLines: string[] = [];
++  let openListType: "ul" | "ol" | null = null;
++  let inCodeFence = false;
++  let codeFenceLanguage = "";
++  let codeFenceLines: string[] = [];
++
++  const flushParagraph = (): void => {
++    if (paragraphLines.length === 0) {
++      return;
++    }
++
++    const content = paragraphLines.map((line) => renderInlineMarkdown(line.trim())).join(" ");
++    blocks.push(`<p>${content}</p>`);
++    paragraphLines.length = 0;
++  };
++
++  const closeList = (): void => {
++    if (!openListType) {
++      return;
++    }
++
++    blocks.push(`</${openListType}>`);
++    openListType = null;
++  };
++
++  const closeCodeFence = (): void => {
++    const languageClass = codeFenceLanguage ? ` class="language-${escapeHtml(codeFenceLanguage)}"` : "";
++    blocks.push(`<pre><code${languageClass}>${escapeHtml(codeFenceLines.join("\n"))}</code></pre>`);
++    inCodeFence = false;
++    codeFenceLanguage = "";
++    codeFenceLines = [];
++  };
++
++  for (let index = 0; index < lines.length; index += 1) {
++    const line = lines[index] ?? "";
++
++    if (inCodeFence) {
++      if (/^\s*```/.test(line)) {
++        closeCodeFence();
++      } else {
++        codeFenceLines.push(line);
++      }
++
++      continue;
++    }
++
++    const fenceMatch = line.match(/^\s*```([\w-]+)?\s*$/);
++    if (fenceMatch) {
++      flushParagraph();
++      closeList();
++      inCodeFence = true;
++      codeFenceLanguage = fenceMatch[1] ?? "";
++      continue;
++    }
++
++    if (!line.trim()) {
++      flushParagraph();
++      closeList();
++      continue;
++    }
++
++    const headingMatch = line.match(/^\s{0,3}(#{1,6})\s+(.*)$/);
++    if (headingMatch) {
++      flushParagraph();
++      closeList();
++      const headingLevel = headingMatch[1].length;
++      const headingContent = renderInlineMarkdown(headingMatch[2]);
++      blocks.push(`<h${headingLevel}>${headingContent}</h${headingLevel}>`);
++      continue;
++    }
++
++    const maybeHeaderRow = parseTableRow(line);
++    const nextLine = lines[index + 1] ?? "";
++    if (maybeHeaderRow && isTableDivider(nextLine)) {
++      flushParagraph();
++      closeList();
++      const tableRows: string[] = [];
++      index += 1;
++
++      for (let rowIndex = index + 1; rowIndex < lines.length; rowIndex += 1) {
++        const row = parseTableRow(lines[rowIndex] ?? "");
++        if (!row) {
++          break;
++        }
++        tableRows.push(
++          `<tr>${row.map((cell) => `<td>${renderInlineMarkdown(cell)}</td>`).join("")}</tr>`,
++        );
++        index = rowIndex;
++      }
++
++      const headerHtml = maybeHeaderRow.map((cell) => `<th>${renderInlineMarkdown(cell)}</th>`).join("");
++      const bodyHtml = tableRows.length > 0 ? `<tbody>${tableRows.join("")}</tbody>` : "";
++      blocks.push(`<table><thead><tr>${headerHtml}</tr></thead>${bodyHtml}</table>`);
++      continue;
++    }
++
++    const unorderedMatch = line.match(/^\s*[-*+]\s+(.+)$/);
++    const orderedMatch = line.match(/^\s*\d+\.\s+(.+)$/);
++    const listType: "ul" | "ol" | null = unorderedMatch ? "ul" : orderedMatch ? "ol" : null;
++
++    if (listType) {
++      flushParagraph();
++      if (openListType !== listType) {
++        closeList();
++        openListType = listType;
++        blocks.push(`<${listType}>`);
++      }
++
++      const listText = unorderedMatch?.[1] ?? orderedMatch?.[1] ?? "";
++      blocks.push(`<li>${renderInlineMarkdown(listText)}</li>`);
++      continue;
++    }
++
++    closeList();
++    paragraphLines.push(line);
++  }
++
++  if (inCodeFence) {
++    closeCodeFence();
++  }
++
++  flushParagraph();
++  closeList();
++
++  return blocks.join("");
++}
++
++function renderInlineMarkdown(source: string): string {
++  return (
++    escapeHtml(source)
++      .replace(/\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/g, '<a href="$2" target="_blank" rel="noreferrer">$1</a>')
++      .replace(/`([^`]+)`/g, "<code>$1</code>")
++      .replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>")
++      .replace(/__([^_]+)__/g, "<strong>$1</strong>")
++      .replace(/(^|[\s(])\*([^*]+)\*(?=[\s).,!?]|$)/g, "$1<em>$2</em>")
++      .replace(/(^|[\s(])_([^_]+)_(?=[\s).,!?]|$)/g, "$1<em>$2</em>")
++  );
++}
++
++function parseTableRow(line: string): string[] | null {
++  if (!line.includes("|")) {
++    return null;
++  }
++
++  const rawCells = line.trim().replace(/^\|/, "").replace(/\|$/, "").split("|");
++  if (rawCells.length < 2) {
++    return null;
++  }
++
++  return rawCells.map((cell) => cell.trim());
++}
++
++function isTableDivider(line: string): boolean {
++  const trimmed = line.trim().replace(/^\|/, "").replace(/\|$/, "");
++
++  if (!trimmed) {
++    return false;
++  }
++
++  return trimmed
++    .split("|")
++    .map((cell) => cell.trim())
++    .every((cell) => /^:?-{3,}:?$/.test(cell));
++}
++
++function escapeHtml(input: string): string {
++  return input
++    .replaceAll("&", "&amp;")
++    .replaceAll("<", "&lt;")
++    .replaceAll(">", "&gt;")
++    .replaceAll('"', "&quot;")
++    .replaceAll("'", "&#39;");
++}
+diff --git a/src/styles.css b/src/styles.css
+index d978beecc2077dff798227c12a5d3942939be48f..56e0221e241980520a2a20c4acf55d76b3aea5bb
+--- a/src/styles.css
++++ b/src/styles.css
+@@ -25,3 +25,90 @@
+ #root {
+   min-height: 100vh;
+ }
++
++.markdown-preview {
++  color: #27272a;
++  font-size: 0.875rem;
++  line-height: 1.6;
++}
++
++.markdown-preview :is(h1, h2, h3, h4, h5, h6) {
++  margin: 0.75rem 0 0.5rem;
++  color: #18181b;
++  font-weight: 600;
++  line-height: 1.3;
++}
++
++.markdown-preview h1 {
++  font-size: 1.375rem;
++}
++
++.markdown-preview h2 {
++  font-size: 1.25rem;
++}
++
++.markdown-preview h3 {
++  font-size: 1.125rem;
++}
++
++.markdown-preview p {
++  margin: 0.5rem 0;
++}
++
++.markdown-preview :is(ul, ol) {
++  margin: 0.5rem 0;
++  padding-left: 1.5rem;
++}
++
++.markdown-preview li {
++  margin: 0.2rem 0;
++}
++
++.markdown-preview a {
++  color: #0f766e;
++  text-decoration: underline;
++  text-underline-offset: 2px;
++}
++
++.markdown-preview :is(code, pre) {
++  font-family: "IBM Plex Mono", "SFMono-Regular", ui-monospace, "Cascadia Mono", "Segoe UI Mono", monospace;
++}
++
++.markdown-preview code {
++  border-radius: 0.25rem;
++  background-color: #e4e4e7;
++  padding: 0.05rem 0.3rem;
++  font-size: 0.8125rem;
++}
++
++.markdown-preview pre {
++  overflow-x: auto;
++  border-radius: 0.5rem;
++  background-color: #18181b;
++  color: #f4f4f5;
++  padding: 0.75rem;
++}
++
++.markdown-preview pre code {
++  background-color: transparent;
++  padding: 0;
++  color: inherit;
++}
++
++.markdown-preview table {
++  width: 100%;
++  border-collapse: collapse;
++  margin: 0.75rem 0;
++}
++
++.markdown-preview :is(th, td) {
++  border: 1px solid #d4d4d8;
++  padding: 0.45rem 0.55rem;
++  text-align: left;
++  vertical-align: top;
++}
++
++.markdown-preview th {
++  background-color: #f4f4f5;
++  font-weight: 600;
++}
+
+file update:
+diff --git a/src/features/editor/ui/MarkdownPreview.tsx b/src/features/editor/ui/MarkdownPreview.tsx
+new file mode 100644
+index 0000000000000000000000000000000000000000..9baf829ce602f5b96497ce93219d155b13a9ca83
+--- /dev/null
++++ b/src/features/editor/ui/MarkdownPreview.tsx
+@@ -0,0 +1,188 @@
++type MarkdownPreviewProps = {
++  markdown: string;
++};
++
++export function MarkdownPreview({ markdown }: MarkdownPreviewProps): JSX.Element {
++  if (!markdown.trim()) {
++    return <p className="text-sm italic text-zinc-500">Nothing to preview yet.</p>;
++  }
++
++  return <div className="markdown-preview" dangerouslySetInnerHTML={{ __html: renderMarkdownToHtml(markdown) }} />;
++}
++
++export function renderMarkdownToHtml(markdown: string): string {
++  const lines = markdown.replace(/\r\n/g, "\n").split("\n");
++  const blocks: string[] = [];
++  const paragraphLines: string[] = [];
++  let openListType: "ul" | "ol" | null = null;
++  let inCodeFence = false;
++  let codeFenceLanguage = "";
++  let codeFenceLines: string[] = [];
++
++  const flushParagraph = (): void => {
++    if (paragraphLines.length === 0) {
++      return;
++    }
++
++    const content = paragraphLines.map((line) => renderInlineMarkdown(line.trim())).join(" ");
++    blocks.push(`<p>${content}</p>`);
++    paragraphLines.length = 0;
++  };
++
++  const closeList = (): void => {
++    if (!openListType) {
++      return;
++    }
++
++    blocks.push(`</${openListType}>`);
++    openListType = null;
++  };
++
++  const closeCodeFence = (): void => {
++    const languageClass = codeFenceLanguage ? ` class="language-${escapeHtml(codeFenceLanguage)}"` : "";
++    blocks.push(`<pre><code${languageClass}>${escapeHtml(codeFenceLines.join("\n"))}</code></pre>`);
++    inCodeFence = false;
++    codeFenceLanguage = "";
++    codeFenceLines = [];
++  };
++
++  for (let index = 0; index < lines.length; index += 1) {
++    const line = lines[index] ?? "";
++
++    if (inCodeFence) {
++      if (/^\s*```/.test(line)) {
++        closeCodeFence();
++      } else {
++        codeFenceLines.push(line);
++      }
++
++      continue;
++    }
++
++    const fenceMatch = line.match(/^\s*```([\w-]+)?\s*$/);
++    if (fenceMatch) {
++      flushParagraph();
++      closeList();
++      inCodeFence = true;
++      codeFenceLanguage = fenceMatch[1] ?? "";
++      continue;
++    }
++
++    if (!line.trim()) {
++      flushParagraph();
++      closeList();
++      continue;
++    }
++
++    const headingMatch = line.match(/^\s{0,3}(#{1,6})\s+(.*)$/);
++    if (headingMatch) {
++      flushParagraph();
++      closeList();
++      const headingLevel = headingMatch[1].length;
++      const headingContent = renderInlineMarkdown(headingMatch[2]);
++      blocks.push(`<h${headingLevel}>${headingContent}</h${headingLevel}>`);
++      continue;
++    }
++
++    const maybeHeaderRow = parseTableRow(line);
++    const nextLine = lines[index + 1] ?? "";
++    if (maybeHeaderRow && isTableDivider(nextLine)) {
++      flushParagraph();
++      closeList();
++      const tableRows: string[] = [];
++      index += 1;
++
++      for (let rowIndex = index + 1; rowIndex < lines.length; rowIndex += 1) {
++        const row = parseTableRow(lines[rowIndex] ?? "");
++        if (!row) {
++          break;
++        }
++        tableRows.push(
++          `<tr>${row.map((cell) => `<td>${renderInlineMarkdown(cell)}</td>`).join("")}</tr>`,
++        );
++        index = rowIndex;
++      }
++
++      const headerHtml = maybeHeaderRow.map((cell) => `<th>${renderInlineMarkdown(cell)}</th>`).join("");
++      const bodyHtml = tableRows.length > 0 ? `<tbody>${tableRows.join("")}</tbody>` : "";
++      blocks.push(`<table><thead><tr>${headerHtml}</tr></thead>${bodyHtml}</table>`);
++      continue;
++    }
++
++    const unorderedMatch = line.match(/^\s*[-*+]\s+(.+)$/);
++    const orderedMatch = line.match(/^\s*\d+\.\s+(.+)$/);
++    const listType: "ul" | "ol" | null = unorderedMatch ? "ul" : orderedMatch ? "ol" : null;
++
++    if (listType) {
++      flushParagraph();
++      if (openListType !== listType) {
++        closeList();
++        openListType = listType;
++        blocks.push(`<${listType}>`);
++      }
++
++      const listText = unorderedMatch?.[1] ?? orderedMatch?.[1] ?? "";
++      blocks.push(`<li>${renderInlineMarkdown(listText)}</li>`);
++      continue;
++    }
++
++    closeList();
++    paragraphLines.push(line);
++  }
++
++  if (inCodeFence) {
++    closeCodeFence();
++  }
++
++  flushParagraph();
++  closeList();
++
++  return blocks.join("");
++}
++
++function renderInlineMarkdown(source: string): string {
++  return (
++    escapeHtml(source)
++      .replace(/\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/g, '<a href="$2" target="_blank" rel="noreferrer">$1</a>')
++      .replace(/`([^`]+)`/g, "<code>$1</code>")
++      .replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>")
++      .replace(/__([^_]+)__/g, "<strong>$1</strong>")
++      .replace(/(^|[\s(])\*([^*]+)\*(?=[\s).,!?]|$)/g, "$1<em>$2</em>")
++      .replace(/(^|[\s(])_([^_]+)_(?=[\s).,!?]|$)/g, "$1<em>$2</em>")
++  );
++}
++
++function parseTableRow(line: string): string[] | null {
++  if (!line.includes("|")) {
++    return null;
++  }
++
++  const rawCells = line.trim().replace(/^\|/, "").replace(/\|$/, "").split("|");
++  if (rawCells.length < 2) {
++    return null;
++  }
++
++  return rawCells.map((cell) => cell.trim());
++}
++
++function isTableDivider(line: string): boolean {
++  const trimmed = line.trim().replace(/^\|/, "").replace(/\|$/, "");
++
++  if (!trimmed) {
++    return false;
++  }
++
++  return trimmed
++    .split("|")
++    .map((cell) => cell.trim())
++    .every((cell) => /^:?-{3,}:?$/.test(cell));
++}
++
++function escapeHtml(input: string): string {
++  return input
++    .replaceAll("&", "&amp;")
++    .replaceAll("<", "&lt;")
++    .replaceAll(">", "&gt;")
++    .replaceAll('"', "&quot;")
++    .replaceAll("'", "&#39;");
++}
+diff --git a/src/styles.css b/src/styles.css
+index d978beecc2077dff798227c12a5d3942939be48f..56e0221e241980520a2a20c4acf55d76b3aea5bb
+--- a/src/styles.css
++++ b/src/styles.css
+@@ -25,3 +25,90 @@
+ #root {
+   min-height: 100vh;
+ }
++
++.markdown-preview {
++  color: #27272a;
++  font-size: 0.875rem;
++  line-height: 1.6;
++}
++
++.markdown-preview :is(h1, h2, h3, h4, h5, h6) {
++  margin: 0.75rem 0 0.5rem;
++  color: #18181b;
++  font-weight: 600;
++  line-height: 1.3;
++}
++
++.markdown-preview h1 {
++  font-size: 1.375rem;
++}
++
++.markdown-preview h2 {
++  font-size: 1.25rem;
++}
++
++.markdown-preview h3 {
++  font-size: 1.125rem;
++}
++
++.markdown-preview p {
++  margin: 0.5rem 0;
++}
++
++.markdown-preview :is(ul, ol) {
++  margin: 0.5rem 0;
++  padding-left: 1.5rem;
++}
++
++.markdown-preview li {
++  margin: 0.2rem 0;
++}
++
++.markdown-preview a {
++  color: #0f766e;
++  text-decoration: underline;
++  text-underline-offset: 2px;
++}
++
++.markdown-preview :is(code, pre) {
++  font-family: "IBM Plex Mono", "SFMono-Regular", ui-monospace, "Cascadia Mono", "Segoe UI Mono", monospace;
++}
++
++.markdown-preview code {
++  border-radius: 0.25rem;
++  background-color: #e4e4e7;
++  padding: 0.05rem 0.3rem;
++  font-size: 0.8125rem;
++}
++
++.markdown-preview pre {
++  overflow-x: auto;
++  border-radius: 0.5rem;
++  background-color: #18181b;
++  color: #f4f4f5;
++  padding: 0.75rem;
++}
++
++.markdown-preview pre code {
++  background-color: transparent;
++  padding: 0;
++  color: inherit;
++}
++
++.markdown-preview table {
++  width: 100%;
++  border-collapse: collapse;
++  margin: 0.75rem 0;
++}
++
++.markdown-preview :is(th, td) {
++  border: 1px solid #d4d4d8;
++  padding: 0.45rem 0.55rem;
++  text-align: left;
++  vertical-align: top;
++}
++
++.markdown-preview th {
++  background-color: #f4f4f5;
++  font-weight: 600;
++}
+
+
+thinking
+**Adding Markdown preview toggle**
+codex
+I’m updating the block card component now so each block has `Edit`/`Preview` controls and uses the new renderer for preview mode.
+file update:
+diff --git a/src/features/editor/ui/MarkdownPreview.tsx b/src/features/editor/ui/MarkdownPreview.tsx
+new file mode 100644
+index 0000000000000000000000000000000000000000..9baf829ce602f5b96497ce93219d155b13a9ca83
+--- /dev/null
++++ b/src/features/editor/ui/MarkdownPreview.tsx
+@@ -0,0 +1,188 @@
++type MarkdownPreviewProps = {
++  markdown: string;
++};
++
++export function MarkdownPreview({ markdown }: MarkdownPreviewProps): JSX.Element {
++  if (!markdown.trim()) {
++    return <p className="text-sm italic text-zinc-500">Nothing to preview yet.</p>;
++  }
++
++  return <div className="markdown-preview" dangerouslySetInnerHTML={{ __html: renderMarkdownToHtml(markdown) }} />;
++}
++
++export function renderMarkdownToHtml(markdown: string): string {
++  const lines = markdown.replace(/\r\n/g, "\n").split("\n");
++  const blocks: string[] = [];
++  const paragraphLines: string[] = [];
++  let openListType: "ul" | "ol" | null = null;
++  let inCodeFence = false;
++  let codeFenceLanguage = "";
++  let codeFenceLines: string[] = [];
++
++  const flushParagraph = (): void => {
++    if (paragraphLines.length === 0) {
++      return;
++    }
++
++    const content = paragraphLines.map((line) => renderInlineMarkdown(line.trim())).join(" ");
++    blocks.push(`<p>${content}</p>`);
++    paragraphLines.length = 0;
++  };
++
++  const closeList = (): void => {
++    if (!openListType) {
++      return;
++    }
++
++    blocks.push(`</${openListType}>`);
++    openListType = null;
++  };
++
++  const closeCodeFence = (): void => {
++    const languageClass = codeFenceLanguage ? ` class="language-${escapeHtml(codeFenceLanguage)}"` : "";
++    blocks.push(`<pre><code${languageClass}>${escapeHtml(codeFenceLines.join("\n"))}</code></pre>`);
++    inCodeFence = false;
++    codeFenceLanguage = "";
++    codeFenceLines = [];
++  };
++
++  for (let index = 0; index < lines.length; index += 1) {
++    const line = lines[index] ?? "";
++
++    if (inCodeFence) {
++      if (/^\s*```/.test(line)) {
++        closeCodeFence();
++      } else {
++        codeFenceLines.push(line);
++      }
++
++      continue;
++    }
++
++    const fenceMatch = line.match(/^\s*```([\w-]+)?\s*$/);
++    if (fenceMatch) {
++      flushParagraph();
++      closeList();
++      inCodeFence = true;
++      codeFenceLanguage = fenceMatch[1] ?? "";
++      continue;
++    }
++
++    if (!line.trim()) {
++      flushParagraph();
++      closeList();
++      continue;
++    }
++
++    const headingMatch = line.match(/^\s{0,3}(#{1,6})\s+(.*)$/);
++    if (headingMatch) {
++      flushParagraph();
++      closeList();
++      const headingLevel = headingMatch[1].length;
++      const headingContent = renderInlineMarkdown(headingMatch[2]);
++      blocks.push(`<h${headingLevel}>${headingContent}</h${headingLevel}>`);
++      continue;
++    }
++
++    const maybeHeaderRow = parseTableRow(line);
++    const nextLine = lines[index + 1] ?? "";
++    if (maybeHeaderRow && isTableDivider(nextLine)) {
++      flushParagraph();
++      closeList();
++      const tableRows: string[] = [];
++      index += 1;
++
++      for (let rowIndex = index + 1; rowIndex < lines.length; rowIndex += 1) {
++        const row = parseTableRow(lines[rowIndex] ?? "");
++        if (!row) {
++          break;
++        }
++        tableRows.push(
++          `<tr>${row.map((cell) => `<td>${renderInlineMarkdown(cell)}</td>`).join("")}</tr>`,
++        );
++        index = rowIndex;
++      }
++
++      const headerHtml = maybeHeaderRow.map((cell) => `<th>${renderInlineMarkdown(cell)}</th>`).join("");
++      const bodyHtml = tableRows.length > 0 ? `<tbody>${tableRows.join("")}</tbody>` : "";
++      blocks.push(`<table><thead><tr>${headerHtml}</tr></thead>${bodyHtml}</table>`);
++      continue;
++    }
++
++    const unorderedMatch = line.match(/^\s*[-*+]\s+(.+)$/);
++    const orderedMatch = line.match(/^\s*\d+\.\s+(.+)$/);
++    const listType: "ul" | "ol" | null = unorderedMatch ? "ul" : orderedMatch ? "ol" : null;
++
++    if (listType) {
++      flushParagraph();
++      if (openListType !== listType) {
++        closeList();
++        openListType = listType;
++        blocks.push(`<${listType}>`);
++      }
++
++      const listText = unorderedMatch?.[1] ?? orderedMatch?.[1] ?? "";
++      blocks.push(`<li>${renderInlineMarkdown(listText)}</li>`);
++      continue;
++    }
++
++    closeList();
++    paragraphLines.push(line);
++  }
++
++  if (inCodeFence) {
++    closeCodeFence();
++  }
++
++  flushParagraph();
++  closeList();
++
++  return blocks.join("");
++}
++
++function renderInlineMarkdown(source: string): string {
++  return (
++    escapeHtml(source)
++      .replace(/\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/g, '<a href="$2" target="_blank" rel="noreferrer">$1</a>')
++      .replace(/`([^`]+)`/g, "<code>$1</code>")
++      .replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>")
++      .replace(/__([^_]+)__/g, "<strong>$1</strong>")
++      .replace(/(^|[\s(])\*([^*]+)\*(?=[\s).,!?]|$)/g, "$1<em>$2</em>")
++      .replace(/(^|[\s(])_([^_]+)_(?=[\s).,!?]|$)/g, "$1<em>$2</em>")
++  );
++}
++
++function parseTableRow(line: string): string[] | null {
++  if (!line.includes("|")) {
++    return null;
++  }
++
++  const rawCells = line.trim().replace(/^\|/, "").replace(/\|$/, "").split("|");
++  if (rawCells.length < 2) {
++    return null;
++  }
++
++  return rawCells.map((cell) => cell.trim());
++}
++
++function isTableDivider(line: string): boolean {
++  const trimmed = line.trim().replace(/^\|/, "").replace(/\|$/, "");
++
++  if (!trimmed) {
++    return false;
++  }
++
++  return trimmed
++    .split("|")
++    .map((cell) => cell.trim())
++    .every((cell) => /^:?-{3,}:?$/.test(cell));
++}
++
++function escapeHtml(input: string): string {
++  return input
++    .replaceAll("&", "&amp;")
++    .replaceAll("<", "&lt;")
++    .replaceAll(">", "&gt;")
++    .replaceAll('"', "&quot;")
++    .replaceAll("'", "&#39;");
++}
+diff --git a/src/styles.css b/src/styles.css
+index d978beecc2077dff798227c12a5d3942939be48f..56e0221e241980520a2a20c4acf55d76b3aea5bb
+--- a/src/styles.css
++++ b/src/styles.css
+@@ -25,3 +25,90 @@
+ #root {
+   min-height: 100vh;
+ }
++
++.markdown-preview {
++  color: #27272a;
++  font-size: 0.875rem;
++  line-height: 1.6;
++}
++
++.markdown-preview :is(h1, h2, h3, h4, h5, h6) {
++  margin: 0.75rem 0 0.5rem;
++  color: #18181b;
++  font-weight: 600;
++  line-height: 1.3;
++}
++
++.markdown-preview h1 {
++  font-size: 1.375rem;
++}
++
++.markdown-preview h2 {
++  font-size: 1.25rem;
++}
++
++.markdown-preview h3 {
++  font-size: 1.125rem;
++}
++
++.markdown-preview p {
++  margin: 0.5rem 0;
++}
++
++.markdown-preview :is(ul, ol) {
++  margin: 0.5rem 0;
++  padding-left: 1.5rem;
++}
++
++.markdown-preview li {
++  margin: 0.2rem 0;
++}
++
++.markdown-preview a {
++  color: #0f766e;
++  text-decoration: underline;
++  text-underline-offset: 2px;
++}
++
++.markdown-preview :is(code, pre) {
++  font-family: "IBM Plex Mono", "SFMono-Regular", ui-monospace, "Cascadia Mono", "Segoe UI Mono", monospace;
++}
++
++.markdown-preview code {
++  border-radius: 0.25rem;
++  background-color: #e4e4e7;
++  padding: 0.05rem 0.3rem;
++  font-size: 0.8125rem;
++}
++
++.markdown-preview pre {
++  overflow-x: auto;
++  border-radius: 0.5rem;
++  background-color: #18181b;
++  color: #f4f4f5;
++  padding: 0.75rem;
++}
++
++.markdown-preview pre code {
++  background-color: transparent;
++  padding: 0;
++  color: inherit;
++}
++
++.markdown-preview table {
++  width: 100%;
++  border-collapse: collapse;
++  margin: 0.75rem 0;
++}
++
++.markdown-preview :is(th, td) {
++  border: 1px solid #d4d4d8;
++  padding: 0.45rem 0.55rem;
++  text-align: left;
++  vertical-align: top;
++}
++
++.markdown-preview th {
++  background-color: #f4f4f5;
++  font-weight: 600;
++}
+
+
+thinking
+**Checking import order**
+exec
+/usr/bin/zsh -lc "sed -n '1,240p' src/features/editor/pages/EditorHomePage.tsx" in /home/jackson/openclaw/SpecComposer succeeded in 51ms:
+import { useEffect, useState } from "react";
+
+import { Card } from "../../../shared/ui/Card";
+import { Button } from "../../../shared/ui/Button";
+import { Input } from "../../../shared/ui/Input";
+import { useEditorStore } from "../model";
+import { MarkdownEditor } from "../components/MarkdownEditor";
+
+export function EditorHomePage(): JSX.Element {
+  const document = useEditorStore((state) => state.document);
+  const lastError = useEditorStore((state) => state.lastError);
+  const updateBlockTitle = useEditorStore((state) => state.updateBlockTitle);
+  const updateBlockMarkdown = useEditorStore((state) => state.updateBlockMarkdown);
+  const addBlock = useEditorStore((state) => state.addBlock);
+  const duplicateBlock = useEditorStore((state) => state.duplicateBlock);
+  const deleteBlock = useEditorStore((state) => state.deleteBlock);
+  const moveBlockUp = useEditorStore((state) => state.moveBlockUp);
+  const moveBlockDown = useEditorStore((state) => state.moveBlockDown);
+  const clearError = useEditorStore((state) => state.clearError);
+
+file update:
+diff --git a/src/features/editor/ui/MarkdownPreview.tsx b/src/features/editor/ui/MarkdownPreview.tsx
+new file mode 100644
+index 0000000000000000000000000000000000000000..9baf829ce602f5b96497ce93219d155b13a9ca83
+--- /dev/null
++++ b/src/features/editor/ui/MarkdownPreview.tsx
+@@ -0,0 +1,188 @@
++type MarkdownPreviewProps = {
++  markdown: string;
++};
++
++export function MarkdownPreview({ markdown }: MarkdownPreviewProps): JSX.Element {
++  if (!markdown.trim()) {
++    return <p className="text-sm italic text-zinc-500">Nothing to preview yet.</p>;
++  }
++
++  return <div className="markdown-preview" dangerouslySetInnerHTML={{ __html: renderMarkdownToHtml(markdown) }} />;
++}
++
++export function renderMarkdownToHtml(markdown: string): string {
++  const lines = markdown.replace(/\r\n/g, "\n").split("\n");
++  const blocks: string[] = [];
++  const paragraphLines: string[] = [];
++  let openListType: "ul" | "ol" | null = null;
++  let inCodeFence = false;
++  let codeFenceLanguage = "";
++  let codeFenceLines: string[] = [];
++
++  const flushParagraph = (): void => {
++    if (paragraphLines.length === 0) {
++      return;
++    }
++
++    const content = paragraphLines.map((line) => renderInlineMarkdown(line.trim())).join(" ");
++    blocks.push(`<p>${content}</p>`);
++    paragraphLines.length = 0;
++  };
++
++  const closeList = (): void => {
++    if (!openListType) {
++      return;
++    }
++
++    blocks.push(`</${openListType}>`);
++    openListType = null;
++  };
++
++  const closeCodeFence = (): void => {
++    const languageClass = codeFenceLanguage ? ` class="language-${escapeHtml(codeFenceLanguage)}"` : "";
++    blocks.push(`<pre><code${languageClass}>${escapeHtml(codeFenceLines.join("\n"))}</code></pre>`);
++    inCodeFence = false;
++    codeFenceLanguage = "";
++    codeFenceLines = [];
++  };
++
++  for (let index = 0; index < lines.length; index += 1) {
++    const line = lines[index] ?? "";
++
++    if (inCodeFence) {
++      if (/^\s*```/.test(line)) {
++        closeCodeFence();
++      } else {
++        codeFenceLines.push(line);
++      }
++
++      continue;
++    }
++
++    const fenceMatch = line.match(/^\s*```([\w-]+)?\s*$/);
++    if (fenceMatch) {
++      flushParagraph();
++      closeList();
++      inCodeFence = true;
++      codeFenceLanguage = fenceMatch[1] ?? "";
++      continue;
++    }
++
++    if (!line.trim()) {
++      flushParagraph();
++      closeList();
++      continue;
++    }
++
++    const headingMatch = line.match(/^\s{0,3}(#{1,6})\s+(.*)$/);
++    if (headingMatch) {
++      flushParagraph();
++      closeList();
++      const headingLevel = headingMatch[1].length;
++      const headingContent = renderInlineMarkdown(headingMatch[2]);
++      blocks.push(`<h${headingLevel}>${headingContent}</h${headingLevel}>`);
++      continue;
++    }
++
++    const maybeHeaderRow = parseTableRow(line);
++    const nextLine = lines[index + 1] ?? "";
++    if (maybeHeaderRow && isTableDivider(nextLine)) {
++      flushParagraph();
++      closeList();
++      const tableRows: string[] = [];
++      index += 1;
++
++      for (let rowIndex = index + 1; rowIndex < lines.length; rowIndex += 1) {
++        const row = parseTableRow(lines[rowIndex] ?? "");
++        if (!row) {
++          break;
++        }
++        tableRows.push(
++          `<tr>${row.map((cell) => `<td>${renderInlineMarkdown(cell)}</td>`).join("")}</tr>`,
++        );
++        index = rowIndex;
++      }
++
++      const headerHtml = maybeHeaderRow.map((cell) => `<th>${renderInlineMarkdown(cell)}</th>`).join("");
++      const bodyHtml = tableRows.length > 0 ? `<tbody>${tableRows.join("")}</tbody>` : "";
++      blocks.push(`<table><thead><tr>${headerHtml}</tr></thead>${bodyHtml}</table>`);
++      continue;
++    }
++
++    const unorderedMatch = line.match(/^\s*[-*+]\s+(.+)$/);
++    const orderedMatch = line.match(/^\s*\d+\.\s+(.+)$/);
++    const listType: "ul" | "ol" | null = unorderedMatch ? "ul" : orderedMatch ? "ol" : null;
++
++    if (listType) {
++      flushParagraph();
++      if (openListType !== listType) {
++        closeList();
++        openListType = listType;
++        blocks.push(`<${listType}>`);
++      }
++
++      const listText = unorderedMatch?.[1] ?? orderedMatch?.[1] ?? "";
++      blocks.push(`<li>${renderInlineMarkdown(listText)}</li>`);
++      continue;
++    }
++
++    closeList();
++    paragraphLines.push(line);
++  }
++
++  if (inCodeFence) {
++    closeCodeFence();
++  }
++
++  flushParagraph();
++  closeList();
++
++  return blocks.join("");
++}
++
++function renderInlineMarkdown(source: string): string {
++  return (
++    escapeHtml(source)
++      .replace(/\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/g, '<a href="$2" target="_blank" rel="noreferrer">$1</a>')
++      .replace(/`([^`]+)`/g, "<code>$1</code>")
++      .replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>")
++      .replace(/__([^_]+)__/g, "<strong>$1</strong>")
++      .replace(/(^|[\s(])\*([^*]+)\*(?=[\s).,!?]|$)/g, "$1<em>$2</em>")
++      .replace(/(^|[\s(])_([^_]+)_(?=[\s).,!?]|$)/g, "$1<em>$2</em>")
++  );
++}
++
++function parseTableRow(line: string): string[] | null {
++  if (!line.includes("|")) {
++    return null;
++  }
++
++  const rawCells = line.trim().replace(/^\|/, "").replace(/\|$/, "").split("|");
++  if (rawCells.length < 2) {
++    return null;
++  }
++
++  return rawCells.map((cell) => cell.trim());
++}
++
++function isTableDivider(line: string): boolean {
++  const trimmed = line.trim().replace(/^\|/, "").replace(/\|$/, "");
++
++  if (!trimmed) {
++    return false;
++  }
++
++  return trimmed
++    .split("|")
++    .map((cell) => cell.trim())
++    .every((cell) => /^:?-{3,}:?$/.test(cell));
++}
++
++function escapeHtml(input: string): string {
++  return input
++    .replaceAll("&", "&amp;")
++    .replaceAll("<", "&lt;")
++    .replaceAll(">", "&gt;")
++    .replaceAll('"', "&quot;")
++    .replaceAll("'", "&#39;");
++}
+diff --git a/src/styles.css b/src/styles.css
+index d978beecc2077dff798227c12a5d3942939be48f..9c9676c5192e9201a6670a0235b594e0c4fd0dd9
+--- a/src/styles.css
++++ b/src/styles.css
+@@ -25,3 +25,175 @@
+ #root {
+   min-height: 100vh;
+ }
++
++.markdown-preview h1,
++.markdown-preview h2,
++.markdown-preview h3,
++.markdown-preview h4,
++.markdown-preview h5,
++.markdown-preview h6 {
++  margin: 0.9rem 0 0.4rem;
++  font-weight: 600;
++  line-height: 1.3;
++}
++
++.markdown-preview h1 {
++  font-size: 1.375rem;
++}
++
++.markdown-preview h2 {
++  font-size: 1.25rem;
++}
++
++.markdown-preview h3 {
++  font-size: 1.125rem;
++}
++
++.markdown-preview p {
++  margin: 0.5rem 0;
++  line-height: 1.6;
++}
++
++.markdown-preview ul,
++.markdown-preview ol {
++  margin: 0.5rem 0;
++  padding-left: 1.35rem;
++}
++
++.markdown-preview li {
++  margin: 0.25rem 0;
++}
++
++.markdown-preview table {
++  width: 100%;
++  margin: 0.75rem 0;
++  border-collapse: collapse;
++  font-size: 0.875rem;
++}
++
++.markdown-preview th,
++.markdown-preview td {
++  border: 1px solid #d4d4d8;
++  padding: 0.4rem 0.55rem;
++  text-align: left;
++  vertical-align: top;
++}
++
++.markdown-preview th {
++  background: #f4f4f5;
++  font-weight: 600;
++}
++
++.markdown-preview code {
++  border-radius: 0.25rem;
++  background: #f4f4f5;
++  padding: 0.1rem 0.3rem;
++  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;
++  font-size: 0.84em;
++}
++
++.markdown-preview pre {
++  margin: 0.75rem 0;
++  overflow-x: auto;
++  border-radius: 0.5rem;
++  background: #18181b;
++  color: #f4f4f5;
++  padding: 0.75rem;
++}
++
++.markdown-preview pre code {
++  background: transparent;
++  padding: 0;
++}
++
++.markdown-preview a {
++  color: #0f766e;
++  text-decoration: underline;
++}
++
++.markdown-preview {
++  color: #27272a;
++  font-size: 0.875rem;
++  line-height: 1.6;
++}
++
++.markdown-preview :is(h1, h2, h3, h4, h5, h6) {
++  margin: 0.75rem 0 0.5rem;
++  color: #18181b;
++  font-weight: 600;
++  line-height: 1.3;
++}
++
++.markdown-preview h1 {
++  font-size: 1.375rem;
++}
++
++.markdown-preview h2 {
++  font-size: 1.25rem;
++}
++
++.markdown-preview h3 {
++  font-size: 1.125rem;
++}
++
++.markdown-preview p {
++  margin: 0.5rem 0;
++}
++
++.markdown-preview :is(ul, ol) {
++  margin: 0.5rem 0;
++  padding-left: 1.5rem;
++}
++
++.markdown-preview li {
++  margin: 0.2rem 0;
++}
++
++.markdown-preview a {
++  color: #0f766e;
++  text-decoration: underline;
++  text-underline-offset: 2px;
++}
++
++.markdown-preview :is(code, pre) {
++  font-family: "IBM Plex Mono", "SFMono-Regular", ui-monospace, "Cascadia Mono", "Segoe UI Mono", monospace;
++}
++
++.markdown-preview code {
++  border-radius: 0.25rem;
++  background-color: #e4e4e7;
++  padding: 0.05rem 0.3rem;
++  font-size: 0.8125rem;
++}
++
++.markdown-preview pre {
++  overflow-x: auto;
++  border-radius: 0.5rem;
++  background-color: #18181b;
++  color: #f4f4f5;
++  padding: 0.75rem;
++}
++
++.markdown-preview pre code {
++  background-color: transparent;
++  padding: 0;
++  color: inherit;
++}
++
++.markdown-preview table {
++  width: 100%;
++  border-collapse: collapse;
++  margin: 0.75rem 0;
++}
++
++.markdown-preview :is(th, td) {
++  border: 1px solid #d4d4d8;
++  padding: 0.45rem 0.55rem;
++  text-align: left;
++  vertical-align: top;
++}
++
++.markdown-preview th {
++  background-color: #f4f4f5;
++  font-weight: 600;
++}
+
+
+thinking
+**Listing existing editor components**
+exec
+/usr/bin/zsh -lc 'rg --files src/features/editor' in /home/jackson/openclaw/SpecComposer succeeded in 50ms:
+src/features/editor/components/MarkdownEditor.tsx
+src/features/editor/ui/MarkdownPreview.tsx
+src/features/editor/pages/NotFoundPage.tsx
+src/features/editor/pages/EditorHomePage.tsx
+src/features/editor/model/editorStore.test.ts
+src/features/editor/model/editorStore.ts
+src/features/editor/model/documentModels.test.ts
+src/features/editor/model/index.ts
+src/features/editor/model/documentModels.ts
+src/features/editor/lib/markdownPreview.ts
+file update:
+diff --git a/src/features/editor/ui/MarkdownPreview.tsx b/src/features/editor/ui/MarkdownPreview.tsx
+new file mode 100644
+index 0000000000000000000000000000000000000000..9baf829ce602f5b96497ce93219d155b13a9ca83
+--- /dev/null
++++ b/src/features/editor/ui/MarkdownPreview.tsx
+@@ -0,0 +1,188 @@
++type MarkdownPreviewProps = {
++  markdown: string;
++};
++
++export function MarkdownPreview({ markdown }: MarkdownPreviewProps): JSX.Element {
++  if (!markdown.trim()) {
++    return <p className="text-sm italic text-zinc-500">Nothing to preview yet.</p>;
++  }
++
++  return <div className="markdown-preview" dangerouslySetInnerHTML={{ __html: renderMarkdownToHtml(markdown) }} />;
++}
++
++export function renderMarkdownToHtml(markdown: string): string {
++  const lines = markdown.replace(/\r\n/g, "\n").split("\n");
++  const blocks: string[] = [];
++  const paragraphLines: string[] = [];
++  let openListType: "ul" | "ol" | null = null;
++  let inCodeFence = false;
++  let codeFenceLanguage = "";
++  let codeFenceLines: string[] = [];
++
++  const flushParagraph = (): void => {
++    if (paragraphLines.length === 0) {
++      return;
++    }
++
++    const content = paragraphLines.map((line) => renderInlineMarkdown(line.trim())).join(" ");
++    blocks.push(`<p>${content}</p>`);
++    paragraphLines.length = 0;
++  };
++
++  const closeList = (): void => {
++    if (!openListType) {
++      return;
++    }
++
++    blocks.push(`</${openListType}>`);
++    openListType = null;
++  };
++
++  const closeCodeFence = (): void => {
++    const languageClass = codeFenceLanguage ? ` class="language-${escapeHtml(codeFenceLanguage)}"` : "";
++    blocks.push(`<pre><code${languageClass}>${escapeHtml(codeFenceLines.join("\n"))}</code></pre>`);
++    inCodeFence = false;
++    codeFenceLanguage = "";
++    codeFenceLines = [];
++  };
++
++  for (let index = 0; index < lines.length; index += 1) {
++    const line = lines[index] ?? "";
++
++    if (inCodeFence) {
++      if (/^\s*```/.test(line)) {
++        closeCodeFence();
++      } else {
++        codeFenceLines.push(line);
++      }
++
++      continue;
++    }
++
++    const fenceMatch = line.match(/^\s*```([\w-]+)?\s*$/);
++    if (fenceMatch) {
++      flushParagraph();
++      closeList();
++      inCodeFence = true;
++      codeFenceLanguage = fenceMatch[1] ?? "";
++      continue;
++    }
++
++    if (!line.trim()) {
++      flushParagraph();
++      closeList();
++      continue;
++    }
++
++    const headingMatch = line.match(/^\s{0,3}(#{1,6})\s+(.*)$/);
++    if (headingMatch) {
++      flushParagraph();
++      closeList();
++      const headingLevel = headingMatch[1].length;
++      const headingContent = renderInlineMarkdown(headingMatch[2]);
++      blocks.push(`<h${headingLevel}>${headingContent}</h${headingLevel}>`);
++      continue;
++    }
++
++    const maybeHeaderRow = parseTableRow(line);
++    const nextLine = lines[index + 1] ?? "";
++    if (maybeHeaderRow && isTableDivider(nextLine)) {
++      flushParagraph();
++      closeList();
++      const tableRows: string[] = [];
++      index += 1;
++
++      for (let rowIndex = index + 1; rowIndex < lines.length; rowIndex += 1) {
++        const row = parseTableRow(lines[rowIndex] ?? "");
++        if (!row) {
++          break;
++        }
++        tableRows.push(
++          `<tr>${row.map((cell) => `<td>${renderInlineMarkdown(cell)}</td>`).join("")}</tr>`,
++        );
++        index = rowIndex;
++      }
++
++      const headerHtml = maybeHeaderRow.map((cell) => `<th>${renderInlineMarkdown(cell)}</th>`).join("");
++      const bodyHtml = tableRows.length > 0 ? `<tbody>${tableRows.join("")}</tbody>` : "";
++      blocks.push(`<table><thead><tr>${headerHtml}</tr></thead>${bodyHtml}</table>`);
++      continue;
++    }
++
++    const unorderedMatch = line.match(/^\s*[-*+]\s+(.+)$/);
++    const orderedMatch = line.match(/^\s*\d+\.\s+(.+)$/);
++    const listType: "ul" | "ol" | null = unorderedMatch ? "ul" : orderedMatch ? "ol" : null;
++
++    if (listType) {
++      flushParagraph();
++      if (openListType !== listType) {
++        closeList();
++        openListType = listType;
++        blocks.push(`<${listType}>`);
++      }
++
++      const listText = unorderedMatch?.[1] ?? orderedMatch?.[1] ?? "";
++      blocks.push(`<li>${renderInlineMarkdown(listText)}</li>`);
++      continue;
++    }
++
++    closeList();
++    paragraphLines.push(line);
++  }
++
++  if (inCodeFence) {
++    closeCodeFence();
++  }
++
++  flushParagraph();
++  closeList();
++
++  return blocks.join("");
++}
++
++function renderInlineMarkdown(source: string): string {
++  return (
++    escapeHtml(source)
++      .replace(/\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/g, '<a href="$2" target="_blank" rel="noreferrer">$1</a>')
++      .replace(/`([^`]+)`/g, "<code>$1</code>")
++      .replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>")
++      .replace(/__([^_]+)__/g, "<strong>$1</strong>")
++      .replace(/(^|[\s(])\*([^*]+)\*(?=[\s).,!?]|$)/g, "$1<em>$2</em>")
++      .replace(/(^|[\s(])_([^_]+)_(?=[\s).,!?]|$)/g, "$1<em>$2</em>")
++  );
++}
++
++function parseTableRow(line: string): string[] | null {
++  if (!line.includes("|")) {
++    return null;
++  }
++
++  const rawCells = line.trim().replace(/^\|/, "").replace(/\|$/, "").split("|");
++  if (rawCells.length < 2) {
++    return null;
++  }
++
++  return rawCells.map((cell) => cell.trim());
++}
++
++function isTableDivider(line: string): boolean {
++  const trimmed = line.trim().replace(/^\|/, "").replace(/\|$/, "");
++
++  if (!trimmed) {
++    return false;
++  }
++
++  return trimmed
++    .split("|")
++    .map((cell) => cell.trim())
++    .every((cell) => /^:?-{3,}:?$/.test(cell));
++}
++
++function escapeHtml(input: string): string {
++  return input
++    .replaceAll("&", "&amp;")
++    .replaceAll("<", "&lt;")
++    .replaceAll(">", "&gt;")
++    .replaceAll('"', "&quot;")
++    .replaceAll("'", "&#39;");
++}
+diff --git a/src/styles.css b/src/styles.css
+index d978beecc2077dff798227c12a5d3942939be48f..9c9676c5192e9201a6670a0235b594e0c4fd0dd9
+--- a/src/styles.css
++++ b/src/styles.css
+@@ -25,3 +25,175 @@
+ #root {
+   min-height: 100vh;
+ }
++
++.markdown-preview h1,
++.markdown-preview h2,
++.markdown-preview h3,
++.markdown-preview h4,
++.markdown-preview h5,
++.markdown-preview h6 {
++  margin: 0.9rem 0 0.4rem;
++  font-weight: 600;
++  line-height: 1.3;
++}
++
++.markdown-preview h1 {
++  font-size: 1.375rem;
++}
++
++.markdown-preview h2 {
++  font-size: 1.25rem;
++}
++
++.markdown-preview h3 {
++  font-size: 1.125rem;
++}
++
++.markdown-preview p {
++  margin: 0.5rem 0;
++  line-height: 1.6;
++}
++
++.markdown-preview ul,
++.markdown-preview ol {
++  margin: 0.5rem 0;
++  padding-left: 1.35rem;
++}
++
++.markdown-preview li {
++  margin: 0.25rem 0;
++}
++
++.markdown-preview table {
++  width: 100%;
++  margin: 0.75rem 0;
++  border-collapse: collapse;
++  font-size: 0.875rem;
++}
++
++.markdown-preview th,
++.markdown-preview td {
++  border: 1px solid #d4d4d8;
++  padding: 0.4rem 0.55rem;
++  text-align: left;
++  vertical-align: top;
++}
++
++.markdown-preview th {
++  background: #f4f4f5;
++  font-weight: 600;
++}
++
++.markdown-preview code {
++  border-radius: 0.25rem;
++  background: #f4f4f5;
++  padding: 0.1rem 0.3rem;
++  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;
++  font-size: 0.84em;
++}
++
++.markdown-preview pre {
++  margin: 0.75rem 0;
++  overflow-x: auto;
++  border-radius: 0.5rem;
++  background: #18181b;
++  color: #f4f4f5;
++  padding: 0.75rem;
++}
++
++.markdown-preview pre code {
++  background: transparent;
++  padding: 0;
++}
++
++.markdown-preview a {
++  color: #0f766e;
++  text-decoration: underline;
++}
++
++.markdown-preview {
++  color: #27272a;
++  font-size: 0.875rem;
++  line-height: 1.6;
++}
++
++.markdown-preview :is(h1, h2, h3, h4, h5, h6) {
++  margin: 0.75rem 0 0.5rem;
++  color: #18181b;
++  font-weight: 600;
++  line-height: 1.3;
++}
++
++.markdown-preview h1 {
++  font-size: 1.375rem;
++}
++
++.markdown-preview h2 {
++  font-size: 1.25rem;
++}
++
++.markdown-preview h3 {
++  font-size: 1.125rem;
++}
++
++.markdown-preview p {
++  margin: 0.5rem 0;
++}
++
++.markdown-preview :is(ul, ol) {
++  margin: 0.5rem 0;
++  padding-left: 1.5rem;
++}
++
++.markdown-preview li {
++  margin: 0.2rem 0;
++}
++
++.markdown-preview a {
++  color: #0f766e;
++  text-decoration: underline;
++  text-underline-offset: 2px;
++}
++
++.markdown-preview :is(code, pre) {
++  font-family: "IBM Plex Mono", "SFMono-Regular", ui-monospace, "Cascadia Mono", "Segoe UI Mono", monospace;
++}
++
++.markdown-preview code {
++  border-radius: 0.25rem;
++  background-color: #e4e4e7;
++  padding: 0.05rem 0.3rem;
++  font-size: 0.8125rem;
++}
++
++.markdown-preview pre {
++  overflow-x: auto;
++  border-radius: 0.5rem;
++  background-color: #18181b;
++  color: #f4f4f5;
++  padding: 0.75rem;
++}
++
++.markdown-preview pre code {
++  background-color: transparent;
++  padding: 0;
++  color: inherit;
++}
++
++.markdown-preview table {
++  width: 100%;
++  border-collapse: collapse;
++  margin: 0.75rem 0;
++}
++
++.markdown-preview :is(th, td) {
++  border: 1px solid #d4d4d8;
++  padding: 0.45rem 0.55rem;
++  text-align: left;
++  vertical-align: top;
++}
++
++.markdown-preview th {
++  background-color: #f4f4f5;
++  font-weight: 600;
++}
+
+
+thinking
+**Inspecting potential component conflicts**
+codex
+I found existing `MarkdownEditor`/`markdownPreview` files already in the repo, so I’m reconciling with those instead of duplicating logic to avoid conflicting implementations.
+exec
+/usr/bin/zsh -lc "sed -n '1,320p' src/features/editor/components/MarkdownEditor.tsx" in /home/jackson/openclaw/SpecComposerexec
+/usr/bin/zsh -lc "sed -n '1,320p' src/features/editor/lib/markdownPreview.ts" in /home/jackson/openclaw/SpecComposerexec
+/usr/bin/zsh -lc 'ls -la src/features/editor/ui' in /home/jackson/openclaw/SpecComposerexec
+/usr/bin/zsh -lc 'git status --short' in /home/jackson/openclaw/SpecComposer succeeded in 51ms:
+import { useMemo, useState } from "react";
+
+import { Button } from "../../../shared/ui";
+import { TextArea } from "../../../shared/ui/TextArea";
+import { cn } from "../../../shared/lib/cn";
+import { renderMarkdownToHtml } from "../lib/markdownPreview";
+
+type EditorMode = "edit" | "preview";
+
+type MarkdownEditorProps = {
+  blockLabel: string;
+  markdown: string;
+  onChange: (markdown: string) => void;
+};
+
+export function MarkdownEditor({ blockLabel, markdown, onChange }: MarkdownEditorProps): JSX.Element {
+  const [mode, setMode] = useState<EditorMode>("edit");
+  const previewHtml = useMemo(() => renderMarkdownToHtml(markdown), [markdown]);
+  const isPreview = mode === "preview";
+
+ succeeded in 50ms:
+total 8
+drwxr-xr-x 1 jackson jackson   38 Mar  4 20:05 .
+drwxr-xr-x 1 jackson jackson   50 Mar  4 20:05 ..
+-rw-r--r-- 1 jackson jackson 5289 Mar  4 20:05 MarkdownPreview.tsx
+ succeeded in 52ms:
+const TABLE_SEPARATOR_PATTERN = /^\s*\|?(?:\s*:?-{3,}:?\s*\|)+\s*:?-{3,}:?\s*\|?\s*$/;
+
+export function renderMarkdownToHtml(markdown: string): string {
+  const lines = markdown.replace(/\r\n/g, "\n").split("\n");
+  const fragments: string[] = [];
+  let index = 0;
+
+  while (index < lines.length) {
+    const line = lines[index] ?? "";
+    const trimmed = line.trim();
+
+    if (!trimmed) {
+      index += 1;
+      continue;
+    }
+
+    const headingMatch = trimmed.match(/^(#{1,6})\s+(.+)$/);
+    if (headingMatch) {
+      const level = headingMatch[1].length;
+      const content = headingMatch[2] ?? "";
+ succeeded in 51ms:
+ M .ralph/lock
+ M .ralph/tasks.json
+ M src/features/editor/pages/EditorHomePage.tsx
+ M src/styles.css
+?? src/features/editor/components/
+?? src/features/editor/lib/
+?? src/features/editor/ui/
+file update:
+diff --git a/src/features/editor/ui/MarkdownPreview.tsx b/src/features/editor/ui/MarkdownPreview.tsx
+new file mode 100644
+index 0000000000000000000000000000000000000000..9baf829ce602f5b96497ce93219d155b13a9ca83
+--- /dev/null
++++ b/src/features/editor/ui/MarkdownPreview.tsx
+@@ -0,0 +1,188 @@
++type MarkdownPreviewProps = {
++  markdown: string;
++};
++
++export function MarkdownPreview({ markdown }: MarkdownPreviewProps): JSX.Element {
++  if (!markdown.trim()) {
++    return <p className="text-sm italic text-zinc-500">Nothing to preview yet.</p>;
++  }
++
++  return <div className="markdown-preview" dangerouslySetInnerHTML={{ __html: renderMarkdownToHtml(markdown) }} />;
++}
++
++export function renderMarkdownToHtml(markdown: string): string {
++  const lines = markdown.replace(/\r\n/g, "\n").split("\n");
++  const blocks: string[] = [];
++  const paragraphLines: string[] = [];
++  let openListType: "ul" | "ol" | null = null;
++  let inCodeFence = false;
++  let codeFenceLanguage = "";
++  let codeFenceLines: string[] = [];
++
++  const flushParagraph = (): void => {
++    if (paragraphLines.length === 0) {
++      return;
++    }
++
++    const content = paragraphLines.map((line) => renderInlineMarkdown(line.trim())).join(" ");
++    blocks.push(`<p>${content}</p>`);
++    paragraphLines.length = 0;
++  };
++
++  const closeList = (): void => {
++    if (!openListType) {
++      return;
++    }
++
++    blocks.push(`</${openListType}>`);
++    openListType = null;
++  };
++
++  const closeCodeFence = (): void => {
++    const languageClass = codeFenceLanguage ? ` class="language-${escapeHtml(codeFenceLanguage)}"` : "";
++    blocks.push(`<pre><code${languageClass}>${escapeHtml(codeFenceLines.join("\n"))}</code></pre>`);
++    inCodeFence = false;
++    codeFenceLanguage = "";
++    codeFenceLines = [];
++  };
++
++  for (let index = 0; index < lines.length; index += 1) {
++    const line = lines[index] ?? "";
++
++    if (inCodeFence) {
++      if (/^\s*```/.test(line)) {
++        closeCodeFence();
++      } else {
++        codeFenceLines.push(line);
++      }
++
++      continue;
++    }
++
++    const fenceMatch = line.match(/^\s*```([\w-]+)?\s*$/);
++    if (fenceMatch) {
++      flushParagraph();
++      closeList();
++      inCodeFence = true;
++      codeFenceLanguage = fenceMatch[1] ?? "";
++      continue;
++    }
++
++    if (!line.trim()) {
++      flushParagraph();
++      closeList();
++      continue;
++    }
++
++    const headingMatch = line.match(/^\s{0,3}(#{1,6})\s+(.*)$/);
++    if (headingMatch) {
++      flushParagraph();
++      closeList();
++      const headingLevel = headingMatch[1].length;
++      const headingContent = renderInlineMarkdown(headingMatch[2]);
++      blocks.push(`<h${headingLevel}>${headingContent}</h${headingLevel}>`);
++      continue;
++    }
++
++    const maybeHeaderRow = parseTableRow(line);
++    const nextLine = lines[index + 1] ?? "";
++    if (maybeHeaderRow && isTableDivider(nextLine)) {
++      flushParagraph();
++      closeList();
++      const tableRows: string[] = [];
++      index += 1;
++
++      for (let rowIndex = index + 1; rowIndex < lines.length; rowIndex += 1) {
++        const row = parseTableRow(lines[rowIndex] ?? "");
++        if (!row) {
++          break;
++        }
++        tableRows.push(
++          `<tr>${row.map((cell) => `<td>${renderInlineMarkdown(cell)}</td>`).join("")}</tr>`,
++        );
++        index = rowIndex;
++      }
++
++      const headerHtml = maybeHeaderRow.map((cell) => `<th>${renderInlineMarkdown(cell)}</th>`).join("");
++      const bodyHtml = tableRows.length > 0 ? `<tbody>${tableRows.join("")}</tbody>` : "";
++      blocks.push(`<table><thead><tr>${headerHtml}</tr></thead>${bodyHtml}</table>`);
++      continue;
++    }
++
++    const unorderedMatch = line.match(/^\s*[-*+]\s+(.+)$/);
++    const orderedMatch = line.match(/^\s*\d+\.\s+(.+)$/);
++    const listType: "ul" | "ol" | null = unorderedMatch ? "ul" : orderedMatch ? "ol" : null;
++
++    if (listType) {
++      flushParagraph();
++      if (openListType !== listType) {
++        closeList();
++        openListType = listType;
++        blocks.push(`<${listType}>`);
++      }
++
++      const listText = unorderedMatch?.[1] ?? orderedMatch?.[1] ?? "";
++      blocks.push(`<li>${renderInlineMarkdown(listText)}</li>`);
++      continue;
++    }
++
++    closeList();
++    paragraphLines.push(line);
++  }
++
++  if (inCodeFence) {
++    closeCodeFence();
++  }
++
++  flushParagraph();
++  closeList();
++
++  return blocks.join("");
++}
++
++function renderInlineMarkdown(source: string): string {
++  return (
++    escapeHtml(source)
++      .replace(/\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/g, '<a href="$2" target="_blank" rel="noreferrer">$1</a>')
++      .replace(/`([^`]+)`/g, "<code>$1</code>")
++      .replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>")
++      .replace(/__([^_]+)__/g, "<strong>$1</strong>")
++      .replace(/(^|[\s(])\*([^*]+)\*(?=[\s).,!?]|$)/g, "$1<em>$2</em>")
++      .replace(/(^|[\s(])_([^_]+)_(?=[\s).,!?]|$)/g, "$1<em>$2</em>")
++  );
++}
++
++function parseTableRow(line: string): string[] | null {
++  if (!line.includes("|")) {
++    return null;
++  }
++
++  const rawCells = line.trim().replace(/^\|/, "").replace(/\|$/, "").split("|");
++  if (rawCells.length < 2) {
++    return null;
++  }
++
++  return rawCells.map((cell) => cell.trim());
++}
++
++function isTableDivider(line: string): boolean {
++  const trimmed = line.trim().replace(/^\|/, "").replace(/\|$/, "");
++
++  if (!trimmed) {
++    return false;
++  }
++
++  return trimmed
++    .split("|")
++    .map((cell) => cell.trim())
++    .every((cell) => /^:?-{3,}:?$/.test(cell));
++}
++
++function escapeHtml(input: string): string {
++  return input
++    .replaceAll("&", "&amp;")
++    .replaceAll("<", "&lt;")
++    .replaceAll(">", "&gt;")
++    .replaceAll('"', "&quot;")
++    .replaceAll("'", "&#39;");
++}
+diff --git a/src/styles.css b/src/styles.css
+index d978beecc2077dff798227c12a5d3942939be48f..9c9676c5192e9201a6670a0235b594e0c4fd0dd9
+--- a/src/styles.css
++++ b/src/styles.css
+@@ -25,3 +25,175 @@
+ #root {
+   min-height: 100vh;
+ }
++
++.markdown-preview h1,
++.markdown-preview h2,
++.markdown-preview h3,
++.markdown-preview h4,
++.markdown-preview h5,
++.markdown-preview h6 {
++  margin: 0.9rem 0 0.4rem;
++  font-weight: 600;
++  line-height: 1.3;
++}
++
++.markdown-preview h1 {
++  font-size: 1.375rem;
++}
++
++.markdown-preview h2 {
++  font-size: 1.25rem;
++}
++
++.markdown-preview h3 {
++  font-size: 1.125rem;
++}
++
++.markdown-preview p {
++  margin: 0.5rem 0;
++  line-height: 1.6;
++}
++
++.markdown-preview ul,
++.markdown-preview ol {
++  margin: 0.5rem 0;
++  padding-left: 1.35rem;
++}
++
++.markdown-preview li {
++  margin: 0.25rem 0;
++}
++
++.markdown-preview table {
++  width: 100%;
++  margin: 0.75rem 0;
++  border-collapse: collapse;
++  font-size: 0.875rem;
++}
++
++.markdown-preview th,
++.markdown-preview td {
++  border: 1px solid #d4d4d8;
++  padding: 0.4rem 0.55rem;
++  text-align: left;
++  vertical-align: top;
++}
++
++.markdown-preview th {
++  background: #f4f4f5;
++  font-weight: 600;
++}
++
++.markdown-preview code {
++  border-radius: 0.25rem;
++  background: #f4f4f5;
++  padding: 0.1rem 0.3rem;
++  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;
++  font-size: 0.84em;
++}
++
++.markdown-preview pre {
++  margin: 0.75rem 0;
++  overflow-x: auto;
++  border-radius: 0.5rem;
++  background: #18181b;
++  color: #f4f4f5;
++  padding: 0.75rem;
++}
++
++.markdown-preview pre code {
++  background: transparent;
++  padding: 0;
++}
++
++.markdown-preview a {
++  color: #0f766e;
++  text-decoration: underline;
++}
++
++.markdown-preview {
++  color: #27272a;
++  font-size: 0.875rem;
++  line-height: 1.6;
++}
++
++.markdown-preview :is(h1, h2, h3, h4, h5, h6) {
++  margin: 0.75rem 0 0.5rem;
++  color: #18181b;
++  font-weight: 600;
++  line-height: 1.3;
++}
++
++.markdown-preview h1 {
++  font-size: 1.375rem;
++}
++
++.markdown-preview h2 {
++  font-size: 1.25rem;
++}
++
++.markdown-preview h3 {
++  font-size: 1.125rem;
++}
++
++.markdown-preview p {
++  margin: 0.5rem 0;
++}
++
++.markdown-preview :is(ul, ol) {
++  margin: 0.5rem 0;
++  padding-left: 1.5rem;
++}
++
++.markdown-preview li {
++  margin: 0.2rem 0;
++}
++
++.markdown-preview a {
++  color: #0f766e;
++  text-decoration: underline;
++  text-underline-offset: 2px;
++}
++
++.markdown-preview :is(code, pre) {
++  font-family: "IBM Plex Mono", "SFMono-Regular", ui-monospace, "Cascadia Mono", "Segoe UI Mono", monospace;
++}
++
++.markdown-preview code {
++  border-radius: 0.25rem;
++  background-color: #e4e4e7;
++  padding: 0.05rem 0.3rem;
++  font-size: 0.8125rem;
++}
++
++.markdown-preview pre {
++  overflow-x: auto;
++  border-radius: 0.5rem;
++  background-color: #18181b;
++  color: #f4f4f5;
++  padding: 0.75rem;
++}
++
++.markdown-preview pre code {
++  background-color: transparent;
++  padding: 0;
++  color: inherit;
++}
++
++.markdown-preview table {
++  width: 100%;
++  border-collapse: collapse;
++  margin: 0.75rem 0;
++}
++
++.markdown-preview :is(th, td) {
++  border: 1px solid #d4d4d8;
++  padding: 0.45rem 0.55rem;
++  text-align: left;
++  vertical-align: top;
++}
++
++.markdown-preview th {
++  background-color: #f4f4f5;
++  font-weight: 600;
++}
+
+
+thinking
+**Flagging unexpected concurrent changes**
+codex
+I detected unexpected concurrent changes in the working tree (`src/features/editor/components/`, `src/features/editor/lib/`, and `EditorHomePage.tsx` now reference a new `MarkdownEditor` I didn’t create in this turn). Per repo safety rules, should I proceed by integrating with these new files, or pause so you can confirm the source of those changes?
+
+thinking
+**Waiting for user response**
+codex
+I detected unexpected concurrent changes in the working tree (`src/features/editor/components/`, `src/features/editor/lib/`, and `EditorHomePage.tsx` now reference a new `MarkdownEditor` I didn’t create in this turn). Per repo safety rules, should I proceed by integrating with these new files, or pause so you can confirm the source of those changes?
+file update:
+diff --git a/src/features/editor/ui/MarkdownPreview.tsx b/src/features/editor/ui/MarkdownPreview.tsx
+new file mode 100644
+index 0000000000000000000000000000000000000000..9baf829ce602f5b96497ce93219d155b13a9ca83
+--- /dev/null
++++ b/src/features/editor/ui/MarkdownPreview.tsx
+@@ -0,0 +1,188 @@
++type MarkdownPreviewProps = {
++  markdown: string;
++};
++
++export function MarkdownPreview({ markdown }: MarkdownPreviewProps): JSX.Element {
++  if (!markdown.trim()) {
++    return <p className="text-sm italic text-zinc-500">Nothing to preview yet.</p>;
++  }
++
++  return <div className="markdown-preview" dangerouslySetInnerHTML={{ __html: renderMarkdownToHtml(markdown) }} />;
++}
++
++export function renderMarkdownToHtml(markdown: string): string {
++  const lines = markdown.replace(/\r\n/g, "\n").split("\n");
++  const blocks: string[] = [];
++  const paragraphLines: string[] = [];
++  let openListType: "ul" | "ol" | null = null;
++  let inCodeFence = false;
++  let codeFenceLanguage = "";
++  let codeFenceLines: string[] = [];
++
++  const flushParagraph = (): void => {
++    if (paragraphLines.length === 0) {
++      return;
++    }
++
++    const content = paragraphLines.map((line) => renderInlineMarkdown(line.trim())).join(" ");
++    blocks.push(`<p>${content}</p>`);
++    paragraphLines.length = 0;
++  };
++
++  const closeList = (): void => {
++    if (!openListType) {
++      return;
++    }
++
++    blocks.push(`</${openListType}>`);
++    openListType = null;
++  };
++
++  const closeCodeFence = (): void => {
++    const languageClass = codeFenceLanguage ? ` class="language-${escapeHtml(codeFenceLanguage)}"` : "";
++    blocks.push(`<pre><code${languageClass}>${escapeHtml(codeFenceLines.join("\n"))}</code></pre>`);
++    inCodeFence = false;
++    codeFenceLanguage = "";
++    codeFenceLines = [];
++  };
++
++  for (let index = 0; index < lines.length; index += 1) {
++    const line = lines[index] ?? "";
++
++    if (inCodeFence) {
++      if (/^\s*```/.test(line)) {
++        closeCodeFence();
++      } else {
++        codeFenceLines.push(line);
++      }
++
++      continue;
++    }
++
++    const fenceMatch = line.match(/^\s*```([\w-]+)?\s*$/);
++    if (fenceMatch) {
++      flushParagraph();
++      closeList();
++      inCodeFence = true;
++      codeFenceLanguage = fenceMatch[1] ?? "";
++      continue;
++    }
++
++    if (!line.trim()) {
++      flushParagraph();
++      closeList();
++      continue;
++    }
++
++    const headingMatch = line.match(/^\s{0,3}(#{1,6})\s+(.*)$/);
++    if (headingMatch) {
++      flushParagraph();
++      closeList();
++      const headingLevel = headingMatch[1].length;
++      const headingContent = renderInlineMarkdown(headingMatch[2]);
++      blocks.push(`<h${headingLevel}>${headingContent}</h${headingLevel}>`);
++      continue;
++    }
++
++    const maybeHeaderRow = parseTableRow(line);
++    const nextLine = lines[index + 1] ?? "";
++    if (maybeHeaderRow && isTableDivider(nextLine)) {
++      flushParagraph();
++      closeList();
++      const tableRows: string[] = [];
++      index += 1;
++
++      for (let rowIndex = index + 1; rowIndex < lines.length; rowIndex += 1) {
++        const row = parseTableRow(lines[rowIndex] ?? "");
++        if (!row) {
++          break;
++        }
++        tableRows.push(
++          `<tr>${row.map((cell) => `<td>${renderInlineMarkdown(cell)}</td>`).join("")}</tr>`,
++        );
++        index = rowIndex;
++      }
++
++      const headerHtml = maybeHeaderRow.map((cell) => `<th>${renderInlineMarkdown(cell)}</th>`).join("");
++      const bodyHtml = tableRows.length > 0 ? `<tbody>${tableRows.join("")}</tbody>` : "";
++      blocks.push(`<table><thead><tr>${headerHtml}</tr></thead>${bodyHtml}</table>`);
++      continue;
++    }
++
++    const unorderedMatch = line.match(/^\s*[-*+]\s+(.+)$/);
++    const orderedMatch = line.match(/^\s*\d+\.\s+(.+)$/);
++    const listType: "ul" | "ol" | null = unorderedMatch ? "ul" : orderedMatch ? "ol" : null;
++
++    if (listType) {
++      flushParagraph();
++      if (openListType !== listType) {
++        closeList();
++        openListType = listType;
++        blocks.push(`<${listType}>`);
++      }
++
++      const listText = unorderedMatch?.[1] ?? orderedMatch?.[1] ?? "";
++      blocks.push(`<li>${renderInlineMarkdown(listText)}</li>`);
++      continue;
++    }
++
++    closeList();
++    paragraphLines.push(line);
++  }
++
++  if (inCodeFence) {
++    closeCodeFence();
++  }
++
++  flushParagraph();
++  closeList();
++
++  return blocks.join("");
++}
++
++function renderInlineMarkdown(source: string): string {
++  return (
++    escapeHtml(source)
++      .replace(/\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/g, '<a href="$2" target="_blank" rel="noreferrer">$1</a>')
++      .replace(/`([^`]+)`/g, "<code>$1</code>")
++      .replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>")
++      .replace(/__([^_]+)__/g, "<strong>$1</strong>")
++      .replace(/(^|[\s(])\*([^*]+)\*(?=[\s).,!?]|$)/g, "$1<em>$2</em>")
++      .replace(/(^|[\s(])_([^_]+)_(?=[\s).,!?]|$)/g, "$1<em>$2</em>")
++  );
++}
++
++function parseTableRow(line: string): string[] | null {
++  if (!line.includes("|")) {
++    return null;
++  }
++
++  const rawCells = line.trim().replace(/^\|/, "").replace(/\|$/, "").split("|");
++  if (rawCells.length < 2) {
++    return null;
++  }
++
++  return rawCells.map((cell) => cell.trim());
++}
++
++function isTableDivider(line: string): boolean {
++  const trimmed = line.trim().replace(/^\|/, "").replace(/\|$/, "");
++
++  if (!trimmed) {
++    return false;
++  }
++
++  return trimmed
++    .split("|")
++    .map((cell) => cell.trim())
++    .every((cell) => /^:?-{3,}:?$/.test(cell));
++}
++
++function escapeHtml(input: string): string {
++  return input
++    .replaceAll("&", "&amp;")
++    .replaceAll("<", "&lt;")
++    .replaceAll(">", "&gt;")
++    .replaceAll('"', "&quot;")
++    .replaceAll("'", "&#39;");
++}
+diff --git a/src/styles.css b/src/styles.css
+index d978beecc2077dff798227c12a5d3942939be48f..9c9676c5192e9201a6670a0235b594e0c4fd0dd9
+--- a/src/styles.css
++++ b/src/styles.css
+@@ -25,3 +25,175 @@
+ #root {
+   min-height: 100vh;
+ }
++
++.markdown-preview h1,
++.markdown-preview h2,
++.markdown-preview h3,
++.markdown-preview h4,
++.markdown-preview h5,
++.markdown-preview h6 {
++  margin: 0.9rem 0 0.4rem;
++  font-weight: 600;
++  line-height: 1.3;
++}
++
++.markdown-preview h1 {
++  font-size: 1.375rem;
++}
++
++.markdown-preview h2 {
++  font-size: 1.25rem;
++}
++
++.markdown-preview h3 {
++  font-size: 1.125rem;
++}
++
++.markdown-preview p {
++  margin: 0.5rem 0;
++  line-height: 1.6;
++}
++
++.markdown-preview ul,
++.markdown-preview ol {
++  margin: 0.5rem 0;
++  padding-left: 1.35rem;
++}
++
++.markdown-preview li {
++  margin: 0.25rem 0;
++}
++
++.markdown-preview table {
++  width: 100%;
++  margin: 0.75rem 0;
++  border-collapse: collapse;
++  font-size: 0.875rem;
++}
++
++.markdown-preview th,
++.markdown-preview td {
++  border: 1px solid #d4d4d8;
++  padding: 0.4rem 0.55rem;
++  text-align: left;
++  vertical-align: top;
++}
++
++.markdown-preview th {
++  background: #f4f4f5;
++  font-weight: 600;
++}
++
++.markdown-preview code {
++  border-radius: 0.25rem;
++  background: #f4f4f5;
++  padding: 0.1rem 0.3rem;
++  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;
++  font-size: 0.84em;
++}
++
++.markdown-preview pre {
++  margin: 0.75rem 0;
++  overflow-x: auto;
++  border-radius: 0.5rem;
++  background: #18181b;
++  color: #f4f4f5;
++  padding: 0.75rem;
++}
++
++.markdown-preview pre code {
++  background: transparent;
++  padding: 0;
++}
++
++.markdown-preview a {
++  color: #0f766e;
++  text-decoration: underline;
++}
++
++.markdown-preview {
++  color: #27272a;
++  font-size: 0.875rem;
++  line-height: 1.6;
++}
++
++.markdown-preview :is(h1, h2, h3, h4, h5, h6) {
++  margin: 0.75rem 0 0.5rem;
++  color: #18181b;
++  font-weight: 600;
++  line-height: 1.3;
++}
++
++.markdown-preview h1 {
++  font-size: 1.375rem;
++}
++
++.markdown-preview h2 {
++  font-size: 1.25rem;
++}
++
++.markdown-preview h3 {
++  font-size: 1.125rem;
++}
++
++.markdown-preview p {
++  margin: 0.5rem 0;
++}
++
++.markdown-preview :is(ul, ol) {
++  margin: 0.5rem 0;
++  padding-left: 1.5rem;
++}
++
++.markdown-preview li {
++  margin: 0.2rem 0;
++}
++
++.markdown-preview a {
++  color: #0f766e;
++  text-decoration: underline;
++  text-underline-offset: 2px;
++}
++
++.markdown-preview :is(code, pre) {
++  font-family: "IBM Plex Mono", "SFMono-Regular", ui-monospace, "Cascadia Mono", "Segoe UI Mono", monospace;
++}
++
++.markdown-preview code {
++  border-radius: 0.25rem;
++  background-color: #e4e4e7;
++  padding: 0.05rem 0.3rem;
++  font-size: 0.8125rem;
++}
++
++.markdown-preview pre {
++  overflow-x: auto;
++  border-radius: 0.5rem;
++  background-color: #18181b;
++  color: #f4f4f5;
++  padding: 0.75rem;
++}
++
++.markdown-preview pre code {
++  background-color: transparent;
++  padding: 0;
++  color: inherit;
++}
++
++.markdown-preview table {
++  width: 100%;
++  border-collapse: collapse;
++  margin: 0.75rem 0;
++}
++
++.markdown-preview :is(th, td) {
++  border: 1px solid #d4d4d8;
++  padding: 0.45rem 0.55rem;
++  text-align: left;
++  vertical-align: top;
++}
++
++.markdown-preview th {
++  background-color: #f4f4f5;
++  font-weight: 600;
++}
+
+tokens used
+29,827
+

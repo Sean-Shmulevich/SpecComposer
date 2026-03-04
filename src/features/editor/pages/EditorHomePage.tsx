@@ -3,8 +3,8 @@ import { useEffect, useState } from "react";
 import { Card } from "../../../shared/ui/Card";
 import { Button } from "../../../shared/ui/Button";
 import { Input } from "../../../shared/ui/Input";
-import { TextArea } from "../../../shared/ui/TextArea";
 import { useEditorStore } from "../model";
+import { MarkdownEditor } from "../components/MarkdownEditor";
 
 export function EditorHomePage(): JSX.Element {
   const document = useEditorStore((state) => state.document);
@@ -129,15 +129,11 @@ function BlockEditorCard({
             }
           }}
         />
-        <div className="rounded-lg border border-zinc-200 bg-zinc-50/50 p-2">
-          <TextArea
-            aria-label={`Block ${order + 1} markdown`}
-            rows={8}
-            placeholder="Write block markdown here..."
-            value={markdown}
-            onChange={(event) => onMarkdownChange(blockId, event.target.value)}
-          />
-        </div>
+        <MarkdownEditor
+          blockLabel={`Block ${order + 1}`}
+          markdown={markdown}
+          onChange={(nextMarkdown) => onMarkdownChange(blockId, nextMarkdown)}
+        />
         <div className="flex flex-wrap items-center justify-end gap-2">
           <Button variant="ghost" disabled={isFirst} onClick={() => onMoveUp(blockId)}>
             Move Up
