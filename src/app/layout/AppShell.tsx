@@ -6,6 +6,7 @@ import { Button } from "../../shared/ui/Button";
 import { Input } from "../../shared/ui/Input";
 import { AiProviderSettingsPanel } from "../../features/ai/components/AiProviderSettingsPanel";
 import { useEditorStore } from "../../features/editor/model";
+import { downloadMarkdownExport, serializeDocumentToMarkdown } from "../../features/editor/lib/markdownExport";
 
 export function AppShell(): JSX.Element {
   const sidebarOpen = useUiStore((state) => state.sidebarOpen);
@@ -18,6 +19,7 @@ export function AppShell(): JSX.Element {
   const renameDocument = useEditorStore((state) => state.renameDocument);
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
   const [titleDraft, setTitleDraft] = useState(activeDocument.title);
+  const [exportError, setExportError] = useState<string | undefined>(undefined);
 
   useEffect(() => {
     setTitleDraft(activeDocument.title);
@@ -25,6 +27,16 @@ export function AppShell(): JSX.Element {
 
   const commitTitle = (): void => {
     renameDocument(activeDocument.id, titleDraft);
+  };
+
+  const handleExportMarkdown = (): void => {
+    try {
+      const markdown = serializeDocumentToMarkdown(activeDocument);
+      downloadMarkdownExport(activeDocument.title, markdown);
+      setExportError(undefined);
+    } catch (error) {
+      setExportError(toErrorMessage(error));
+    }
   };
 
   return (
@@ -35,6 +47,9 @@ export function AppShell(): JSX.Element {
           <h1 className="text-xl font-semibold text-ink">Structured Spec Workspace</h1>
         </div>
         <div className="flex items-center gap-2">
+          <Button variant="secondary" onClick={handleExportMarkdown} aria-label="Export current document as Markdown">
+            Export Markdown
+          </Button>
           <Button variant="ghost" onClick={() => setIsSettingsOpen(true)} aria-label="Open AI provider settings">
             AI Settings
           </Button>
@@ -101,7 +116,20 @@ export function AppShell(): JSX.Element {
           <Outlet />
         </section>
       </main>
+      {exportError ? (
+        <p className="mt-4 text-sm text-rose-700" role="alert">
+          Export failed: {exportError}
+        </p>
+      ) : null}
       {isSettingsOpen ? <AiProviderSettingsPanel onClose={() => setIsSettingsOpen(false)} /> : null}
     </div>
   );
+}
+
+function toErrorMessage(error: unknown): string {
+  if (error instanceof Error) {
+    return error.message;
+  }
+
+  return "Unexpected export error.";
 }

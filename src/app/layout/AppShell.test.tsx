@@ -2,7 +2,7 @@
 
 import "@testing-library/jest-dom/vitest";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 
 import { AI_PROVIDER_SETTINGS_STORAGE_KEY, createDefaultProviderSettings, saveProviderSettingsToStorage } from "../../features/ai/model/providerSettings";
@@ -87,6 +87,39 @@ describe("AppShell", () => {
     fireEvent.blur(screen.getByLabelText("Active document title"));
 
     expect(useEditorStore.getState().document.title).toBe("Renamed Spec");
+  });
+
+  it("exports the active document as clean markdown", async () => {
+    const createObjectUrl = vi.fn<(blob: Blob) => string>(() => "blob:spec");
+    const revokeObjectUrl = vi.fn();
+    const originalCreateObjectUrl = URL.createObjectURL;
+    const originalRevokeObjectUrl = URL.revokeObjectURL;
+    URL.createObjectURL = createObjectUrl;
+    URL.revokeObjectURL = revokeObjectUrl;
+    const anchorClickSpy = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => undefined);
+    const appendChildSpy = vi.spyOn(document.body, "appendChild");
+
+    render(<ShellHarness />);
+
+    fireEvent.click(screen.getByRole("button", { name: "Export current document as Markdown" }));
+
+    expect(createObjectUrl).toHaveBeenCalledTimes(1);
+
+    const firstCreateObjectUrlCall = createObjectUrl.mock.calls[0];
+    expect(firstCreateObjectUrlCall).toBeDefined();
+    const exportedBlob = firstCreateObjectUrlCall![0];
+    expect(exportedBlob).toBeInstanceOf(Blob);
+    expect(exportedBlob.type).toBe("text/markdown;charset=utf-8");
+    expect(revokeObjectUrl).toHaveBeenCalledWith("blob:spec");
+    expect(anchorClickSpy).toHaveBeenCalledTimes(1);
+    const downloadAnchor = appendChildSpy.mock.calls.at(-1)?.[0];
+    expect(downloadAnchor).toBeInstanceOf(HTMLAnchorElement);
+    expect((downloadAnchor as HTMLAnchorElement).download).toBe("alpha-spec.md");
+
+    appendChildSpy.mockRestore();
+    anchorClickSpy.mockRestore();
+    URL.createObjectURL = originalCreateObjectUrl;
+    URL.revokeObjectURL = originalRevokeObjectUrl;
   });
 });
 

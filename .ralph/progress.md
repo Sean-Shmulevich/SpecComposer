@@ -94,3 +94,9 @@ All tests are passing.
 **Task T11 complete** — Add local document storage and autosave
 
 (iteration 4)
+
+## 2026-03-04 18:59:16 UTC
+
+**Task T12 complete** — Implement clean Markdown export pipeline
+
+(iteration 5)

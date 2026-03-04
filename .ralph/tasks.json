@@ -2,7 +2,7 @@
   "version": 1,
   "prd_path": "/home/jackson/openclaw/SpecComposer/PRD.md",
   "created_at": "2026-03-04T17:44:24.438490380Z",
-  "updated_at": "2026-03-04T18:54:22.713767201Z",
+  "updated_at": "2026-03-04T18:59:16.663789016Z",
   "tasks": [
     {
       "id": "T1",
@@ -131,12 +131,13 @@
       "title": "Implement clean Markdown export pipeline",
       "description": "Serialize blocks to plain Markdown and remove all AI metadata and suggestion panels from export output. Ensure exported files are portable and render correctly in standard Markdown tools.",
       "priority": 12,
-      "status": "pending",
+      "status": "complete",
       "depends_on": [
         "T4",
         "T10",
         "T11"
-      ]
+      ],
+      "completed_at": "2026-03-04T18:59:16.663788674Z"
     }
   ]
 }
