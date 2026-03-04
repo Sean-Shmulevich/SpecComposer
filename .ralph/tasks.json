@@ -2,7 +2,7 @@
   "version": 1,
   "prd_path": "/home/jackson/openclaw/SpecComposer/PRD.md",
   "created_at": "2026-03-04T17:44:24.438490380Z",
-  "updated_at": "2026-03-04T18:48:20.536964467Z",
+  "updated_at": "2026-03-04T18:54:22.713767201Z",
   "tasks": [
     {
       "id": "T1",
@@ -119,11 +119,12 @@
       "title": "Add local document storage and autosave",
       "description": "Persist documents in LocalStorage or IndexedDB with autosave on every edit. Provide a document list/sidebar for creating and switching among multiple specs.",
       "priority": 11,
-      "status": "pending",
+      "status": "complete",
       "depends_on": [
         "T2",
         "T5"
-      ]
+      ],
+      "completed_at": "2026-03-04T18:54:22.713766869Z"
     },
     {
       "id": "T12",

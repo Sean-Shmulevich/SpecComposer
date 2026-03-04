@@ -1,18 +1,21 @@
+/** @vitest-environment jsdom */
 import { beforeEach, describe, expect, it } from "vitest";
 import { createBlock, createDocument } from "./documentModels";
-import { useEditorStore } from "./editorStore";
+import { EDITOR_DOCUMENT_STORAGE_KEY } from "./documentStorage";
+import { resetEditorStoreForTests, useEditorStore } from "./editorStore";
 function resetEditorStore() {
-    useEditorStore.setState({
-        document: createDocument({
-            title: "Untitled Spec",
-            blocks: [createBlock({ id: "intro", order: 0, title: "Introduction" })],
-        }),
-        lastError: undefined,
-        pendingActionTarget: undefined,
+    const document = createDocument({
+        title: "Untitled Spec",
+        blocks: [createBlock({ id: "intro", order: 0, title: "Introduction" })],
+    });
+    resetEditorStoreForTests({
+        documents: [document],
+        activeDocumentId: document.id,
     });
 }
 describe("editorStore", () => {
     beforeEach(() => {
+        installMockLocalStorage();
         resetEditorStore();
     });
     it("updates title and markdown for a block", () => {
@@ -167,4 +170,42 @@ describe("editorStore", () => {
         expect(useEditorStore.getState().document.suggestions).toHaveLength(1);
         expect(useEditorStore.getState().document.suggestions[0]?.sourceBlockId).toBe("intro");
     });
+    it("autosaves workspace state in localStorage on edits", () => {
+        useEditorStore.getState().updateBlockMarkdown("intro", "Persisted content");
+        const raw = window.localStorage.getItem(EDITOR_DOCUMENT_STORAGE_KEY);
+        expect(raw).toBeTruthy();
+        const parsed = JSON.parse(raw ?? "{}");
+        expect(parsed.documents?.[0]?.blocks?.[0]?.markdown).toBe("Persisted content");
+    });
+    it("creates and switches between multiple documents", () => {
+        const sourceDocumentId = useEditorStore.getState().activeDocumentId;
+        useEditorStore.getState().createDocument("Architecture Spec");
+        const stateAfterCreate = useEditorStore.getState();
+        const secondDocumentId = stateAfterCreate.activeDocumentId;
+        expect(stateAfterCreate.documents).toHaveLength(2);
+        expect(stateAfterCreate.document.title).toBe("Architecture Spec");
+        useEditorStore.getState().updateBlockTitle(stateAfterCreate.document.blocks[0].id, "System Overview");
+        useEditorStore.getState().switchDocument(sourceDocumentId);
+        expect(useEditorStore.getState().document.id).toBe(sourceDocumentId);
+        useEditorStore.getState().switchDocument(secondDocumentId);
+        expect(useEditorStore.getState().document.blocks[0]?.title).toBe("System Overview");
+    });
 });
+function installMockLocalStorage() {
+    const values = new Map();
+    Object.defineProperty(window, "localStorage", {
+        configurable: true,
+        value: {
+            getItem: (key) => values.get(key) ?? null,
+            setItem: (key, value) => {
+                values.set(key, String(value));
+            },
+            removeItem: (key) => {
+                values.delete(key);
+            },
+            clear: () => {
+                values.clear();
+            },
+        },
+    });
+}

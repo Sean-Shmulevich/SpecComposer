@@ -4,18 +4,19 @@ import "@testing-library/jest-dom/vitest";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createBlock, createDocument } from "../model";
-import { useEditorStore } from "../model/editorStore";
+import { resetEditorStoreForTests, useEditorStore } from "../model/editorStore";
 import { EditorHomePage } from "./EditorHomePage";
 function resetEditorStore() {
-    useEditorStore.setState({
-        document: createDocument({
-            title: "Untitled Spec",
-            blocks: [
-                createBlock({ id: "intro", order: 0, title: "Introduction", markdown: "Top level overview" }),
-                createBlock({ id: "details", order: 1, title: "Details", markdown: "Detailed requirements" }),
-            ],
-        }),
-        lastError: undefined,
+    const document = createDocument({
+        title: "Untitled Spec",
+        blocks: [
+            createBlock({ id: "intro", order: 0, title: "Introduction", markdown: "Top level overview" }),
+            createBlock({ id: "details", order: 1, title: "Details", markdown: "Detailed requirements" }),
+        ],
+    });
+    resetEditorStoreForTests({
+        documents: [document],
+        activeDocumentId: document.id,
     });
 }
 function createDataTransfer() {
@@ -80,16 +81,16 @@ describe("EditorHomePage AI between-block trigger", () => {
         cleanup();
     });
     beforeEach(() => {
-        useEditorStore.setState({
-            document: createDocument({
-                title: "Spec",
-                blocks: [
-                    createBlock({ id: "block_1", order: 0, title: "Intro", markdown: "Intro content" }),
-                    createBlock({ id: "block_2", order: 1, title: "Scope", markdown: "Scope content" }),
-                ],
-            }),
-            lastError: undefined,
-            pendingActionTarget: undefined,
+        const document = createDocument({
+            title: "Spec",
+            blocks: [
+                createBlock({ id: "block_1", order: 0, title: "Intro", markdown: "Intro content" }),
+                createBlock({ id: "block_2", order: 1, title: "Scope", markdown: "Scope content" }),
+            ],
+        });
+        resetEditorStoreForTests({
+            documents: [document],
+            activeDocumentId: document.id,
         });
     });
     it("opens the action dropdown and visually labels document-scoped actions", () => {

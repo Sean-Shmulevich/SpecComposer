@@ -1,14 +1,31 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Outlet } from "react-router-dom";
 
 import { useUiStore } from "../store/uiStore";
 import { Button } from "../../shared/ui/Button";
+import { Input } from "../../shared/ui/Input";
 import { AiProviderSettingsPanel } from "../../features/ai/components/AiProviderSettingsPanel";
+import { useEditorStore } from "../../features/editor/model";
 
 export function AppShell(): JSX.Element {
   const sidebarOpen = useUiStore((state) => state.sidebarOpen);
   const toggleSidebar = useUiStore((state) => state.toggleSidebar);
+  const documents = useEditorStore((state) => state.documents);
+  const activeDocumentId = useEditorStore((state) => state.activeDocumentId);
+  const activeDocument = useEditorStore((state) => state.document);
+  const createDocument = useEditorStore((state) => state.createDocument);
+  const switchDocument = useEditorStore((state) => state.switchDocument);
+  const renameDocument = useEditorStore((state) => state.renameDocument);
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
+  const [titleDraft, setTitleDraft] = useState(activeDocument.title);
+
+  useEffect(() => {
+    setTitleDraft(activeDocument.title);
+  }, [activeDocument.id, activeDocument.title]);
+
+  const commitTitle = (): void => {
+    renameDocument(activeDocument.id, titleDraft);
+  };
 
   return (
     <div className="mx-auto flex min-h-screen max-w-7xl flex-col px-4 py-6 sm:px-6 lg:px-8">
@@ -30,8 +47,54 @@ export function AppShell(): JSX.Element {
       <main className="grid flex-1 gap-6 lg:grid-cols-[260px_1fr]">
         {sidebarOpen ? (
           <aside className="rounded-panel border border-zinc-200 bg-white/90 p-4 shadow-panel">
-            <h2 className="text-sm font-semibold uppercase tracking-[0.16em] text-zinc-500">Outline</h2>
-            <p className="mt-3 text-sm text-zinc-600">Block navigation and document list will live here.</p>
+            <div className="flex items-center justify-between">
+              <h2 className="text-sm font-semibold uppercase tracking-[0.16em] text-zinc-500">Documents</h2>
+              <Button variant="ghost" onClick={() => createDocument()} aria-label="Create new document">
+                New
+              </Button>
+            </div>
+
+            <div className="mt-3">
+              <label className="mb-1 block text-xs font-semibold uppercase tracking-[0.14em] text-zinc-500" htmlFor="active-document-title">
+                Active title
+              </label>
+              <Input
+                id="active-document-title"
+                aria-label="Active document title"
+                value={titleDraft}
+                onChange={(event) => setTitleDraft(event.target.value)}
+                onBlur={commitTitle}
+                onKeyDown={(event) => {
+                  if (event.key === "Enter") {
+                    commitTitle();
+                  }
+                }}
+              />
+            </div>
+
+            <ul className="mt-4 space-y-2" aria-label="Document list">
+              {documents.map((document) => {
+                const isActive = document.id === activeDocumentId;
+                return (
+                  <li key={document.id}>
+                    <button
+                      type="button"
+                      onClick={() => switchDocument(document.id)}
+                      className={`w-full rounded-lg border px-3 py-2 text-left text-sm transition ${
+                        isActive
+                          ? "border-accent bg-accent/10 text-zinc-900"
+                          : "border-zinc-200 bg-white text-zinc-700 hover:border-zinc-300 hover:bg-zinc-50"
+                      }`}
+                      aria-current={isActive ? "true" : undefined}
+                      aria-label={`Open document ${document.title}`}
+                    >
+                      <p className="truncate font-medium">{document.title}</p>
+                      <p className="mt-0.5 text-xs text-zinc-500">{document.blocks.length} blocks</p>
+                    </button>
+                  </li>
+                );
+              })}
+            </ul>
           </aside>
         ) : null}
         <section className="rounded-panel border border-zinc-200 bg-white p-5 shadow-panel">

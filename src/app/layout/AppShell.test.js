@@ -6,6 +6,8 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { AI_PROVIDER_SETTINGS_STORAGE_KEY, createDefaultProviderSettings, saveProviderSettingsToStorage } from "../../features/ai/model/providerSettings";
 import { resetProviderSettingsStoreForTests } from "../../features/ai/model/providerSettingsStore";
+import { createBlock, createDocument } from "../../features/editor/model";
+import { resetEditorStoreForTests, useEditorStore } from "../../features/editor/model/editorStore";
 import { AppShell } from "./AppShell";
 function ShellHarness() {
     return (_jsx(MemoryRouter, { initialEntries: ["/"], children: _jsx(Routes, { children: _jsx(Route, { element: _jsx(AppShell, {}), children: _jsx(Route, { index: true, element: _jsx("p", { children: "Editor Content" }) }) }) }) }));
@@ -15,6 +17,20 @@ describe("AppShell", () => {
         installMockLocalStorage();
         saveProviderSettingsToStorage(createDefaultProviderSettings());
         resetProviderSettingsStoreForTests();
+        const firstDocument = createDocument({
+            id: "doc_alpha",
+            title: "Alpha Spec",
+            blocks: [createBlock({ id: "alpha_intro", order: 0, title: "Introduction" })],
+        });
+        const secondDocument = createDocument({
+            id: "doc_beta",
+            title: "Beta Spec",
+            blocks: [createBlock({ id: "beta_intro", order: 0, title: "Overview" })],
+        });
+        resetEditorStoreForTests({
+            documents: [firstDocument, secondDocument],
+            activeDocumentId: firstDocument.id,
+        });
     });
     afterEach(() => {
         cleanup();
@@ -32,6 +48,21 @@ describe("AppShell", () => {
         expect(raw).toContain("anthropic");
         expect(raw).toContain("claude-3-7-sonnet-latest");
         expect(raw).toContain("my-key");
+    });
+    it("shows and switches documents from the sidebar", () => {
+        render(_jsx(ShellHarness, {}));
+        expect(screen.getByRole("button", { name: "Open document Alpha Spec" })).toBeInTheDocument();
+        expect(screen.getByRole("button", { name: "Open document Beta Spec" })).toBeInTheDocument();
+        fireEvent.click(screen.getByRole("button", { name: "Open document Beta Spec" }));
+        expect(useEditorStore.getState().activeDocumentId).toBe("doc_beta");
+    });
+    it("creates a new document and renames the active document", () => {
+        render(_jsx(ShellHarness, {}));
+        fireEvent.click(screen.getByRole("button", { name: "Create new document" }));
+        expect(useEditorStore.getState().documents).toHaveLength(3);
+        fireEvent.change(screen.getByLabelText("Active document title"), { target: { value: "Renamed Spec" } });
+        fireEvent.blur(screen.getByLabelText("Active document title"));
+        expect(useEditorStore.getState().document.title).toBe("Renamed Spec");
     });
 });
 function installMockLocalStorage() {

@@ -5,19 +5,21 @@ import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/re
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { createBlock, createDocument } from "../model";
-import { useEditorStore } from "../model/editorStore";
+import { resetEditorStoreForTests, useEditorStore } from "../model/editorStore";
 import { EditorHomePage } from "./EditorHomePage";
 
 function resetEditorStore(): void {
-  useEditorStore.setState({
-    document: createDocument({
+  const document = createDocument({
       title: "Untitled Spec",
       blocks: [
         createBlock({ id: "intro", order: 0, title: "Introduction", markdown: "Top level overview" }),
         createBlock({ id: "details", order: 1, title: "Details", markdown: "Detailed requirements" }),
       ],
-    }),
-    lastError: undefined,
+    });
+
+  resetEditorStoreForTests({
+    documents: [document],
+    activeDocumentId: document.id,
   });
 }
 
@@ -99,16 +101,16 @@ describe("EditorHomePage AI between-block trigger", () => {
   });
 
   beforeEach(() => {
-    useEditorStore.setState({
-      document: createDocument({
+    const document = createDocument({
         title: "Spec",
         blocks: [
           createBlock({ id: "block_1", order: 0, title: "Intro", markdown: "Intro content" }),
           createBlock({ id: "block_2", order: 1, title: "Scope", markdown: "Scope content" }),
         ],
-      }),
-      lastError: undefined,
-      pendingActionTarget: undefined,
+    });
+    resetEditorStoreForTests({
+      documents: [document],
+      activeDocumentId: document.id,
     });
   });
 

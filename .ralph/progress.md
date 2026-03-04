@@ -88,3 +88,9 @@ All tests are passing.
 **Task T10 complete** — Ship predefined V1 AI action catalog
 
 (iteration 3)
+
+## 2026-03-04 18:54:22 UTC
+
+**Task T11 complete** — Add local document storage and autosave
+
+(iteration 4)
