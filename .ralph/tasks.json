@@ -2,7 +2,7 @@
   "version": 1,
   "prd_path": "/home/jackson/openclaw/SpecComposer/PRD.md",
   "created_at": "2026-03-04T17:44:24.438490380Z",
-  "updated_at": "2026-03-04T17:59:58.358698428Z",
+  "updated_at": "2026-03-04T18:01:55.661962640Z",
   "tasks": [
     {
       "id": "T1",
@@ -22,17 +22,18 @@
       "depends_on": [
         "T1"
       ],
-      "completed_at": "2026-03-04T17:59:58.358698125Z"
+      "completed_at": "2026-03-04T17:58:20.455969824Z"
     },
     {
       "id": "T3",
       "title": "Build block list editing workflow",
       "description": "Implement vertical block rendering with editable titles and block body containers. Add block creation, deletion, duplication, and ordering controls at the UI and state levels.",
       "priority": 3,
-      "status": "pending",
+      "status": "complete",
       "depends_on": [
         "T2"
-      ]
+      ],
+      "completed_at": "2026-03-04T18:01:55.661962287Z"
     },
     {
       "id": "T4",

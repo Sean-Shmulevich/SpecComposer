@@ -241,7 +241,7 @@ function moveBlockToIndex(blocks: BlockModel[], blockId: string, nextIndex: numb
     throw new Error(`Block not found: ${blockId}`);
   }
 
-  reindexedBlocks.splice(nextIndex, 0, sourceBlock);
+  reindexedBlocks.splice(nextIndex, 0, { ...sourceBlock, order: nextIndex });
 
   return reindexBlocks(reindexedBlocks);
 }

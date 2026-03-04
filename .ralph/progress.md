@@ -16,3 +16,9 @@ All tests are passing.
 **Task T2 complete** — Define document block and action models
 
 (iteration 1)
+
+## 2026-03-04 18:01:55 UTC
+
+**Task T3 complete** — Build block list editing workflow
+
+(iteration 4)

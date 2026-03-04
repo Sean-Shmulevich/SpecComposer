@@ -1,16 +1,24 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  appendBlock,
   completeSuggestion,
   createAction,
   createBlock,
   createDocument,
   createSuggestion,
+  duplicateBlockById,
   dismissSuggestion,
   failSuggestion,
+  insertBlockAt,
+  moveBlockDownById,
+  moveBlockUpById,
   reindexBlocks,
+  removeBlockById,
   setBlockCollapsed,
   setSuggestionCollapsed,
+  updateBlockMarkdown,
+  updateBlockTitle,
 } from "./documentModels";
 
 describe("documentModels", () => {
@@ -118,6 +126,70 @@ describe("documentModels", () => {
 
     const uncollapsedBlock = setBlockCollapsed(collapsedBlock, false);
     expect(uncollapsedBlock.isCollapsed).toBe(false);
+  });
+
+  it("updates block title and markdown", () => {
+    const block = createBlock({ order: 0, title: "Initial", markdown: "Before" });
+
+    const updatedTitle = updateBlockTitle(block, "  Refined title  ");
+    const updatedMarkdown = updateBlockMarkdown(updatedTitle, "After");
+
+    expect(updatedTitle.title).toBe("Refined title");
+    expect(updateBlockTitle(block, "   ").title).toBe("Untitled Block");
+    expect(updatedMarkdown.markdown).toBe("After");
+  });
+
+  it("appends and inserts blocks", () => {
+    const blocks = [createBlock({ id: "a", order: 0, title: "A" })];
+
+    const appended = appendBlock(blocks, { title: "B" });
+
+    expect(appended).toHaveLength(2);
+    expect(appended[1]?.title).toBe("B");
+    expect(appended.map((block) => block.order)).toEqual([0, 1]);
+
+    const inserted = insertBlockAt(appended, 1, { title: "Between" });
+
+    expect(inserted.map((block) => block.title)).toEqual(["A", "Between", "B"]);
+    expect(inserted.map((block) => block.order)).toEqual([0, 1, 2]);
+    expect(() => insertBlockAt(inserted, 4)).toThrow(/Block index/);
+  });
+
+  it("duplicates and removes blocks", () => {
+    const blocks = [
+      createBlock({ id: "a", order: 0, title: "A", markdown: "one" }),
+      createBlock({ id: "b", order: 1, title: "B", markdown: "two" }),
+    ];
+
+    const duplicated = duplicateBlockById(blocks, "a");
+
+    expect(duplicated).toHaveLength(3);
+    expect(duplicated[1]?.title).toBe("A");
+    expect(duplicated[1]?.markdown).toBe("one");
+    expect(duplicated[1]?.id).not.toBe("a");
+
+    const removed = removeBlockById(duplicated, "b");
+    expect(removed.map((block) => block.id)).not.toContain("b");
+    expect(() => removeBlockById([createBlock({ id: "solo", order: 0 })], "solo")).toThrow(/final block/);
+    expect(() => duplicateBlockById(blocks, "missing")).toThrow(/Block not found/);
+  });
+
+  it("moves blocks up and down by one slot", () => {
+    const blocks = [
+      createBlock({ id: "a", order: 0 }),
+      createBlock({ id: "b", order: 1 }),
+      createBlock({ id: "c", order: 2 }),
+    ];
+
+    const movedUp = moveBlockUpById(blocks, "c");
+    expect(movedUp.map((block) => block.id)).toEqual(["a", "c", "b"]);
+
+    const movedDown = moveBlockDownById(blocks, "a");
+    expect(movedDown.map((block) => block.id)).toEqual(["b", "a", "c"]);
+
+    expect(moveBlockUpById(blocks, "a").map((block) => block.id)).toEqual(["a", "b", "c"]);
+    expect(moveBlockDownById(blocks, "c").map((block) => block.id)).toEqual(["a", "b", "c"]);
+    expect(() => moveBlockUpById(blocks, "missing")).toThrow(/Block not found/);
   });
 
   it("sets suggestion collapsed state", () => {
