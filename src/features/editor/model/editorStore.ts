@@ -2,19 +2,25 @@ import { create } from "zustand";
 
 import {
   appendBlock,
+  completeSuggestion,
   createBlock,
   createDocument,
+  createSuggestion,
+  dismissSuggestion,
   duplicateBlockById,
+  failSuggestion,
   insertBlockAt,
   moveBlockDownById,
   moveBlockToIndexById,
   moveBlockUpById,
   removeBlockById,
   setBlockCollapsed,
+  setSuggestionCollapsed,
   updateBlockMarkdown,
   updateBlockTitle,
   type BlockModel,
   type DocumentModel,
+  type SuggestionOutputModel,
 } from "./documentModels";
 import type { ActionScope } from "./documentModels";
 
@@ -37,6 +43,11 @@ type EditorState = {
   moveBlockDown: (blockId: string) => void;
   moveBlockToIndex: (blockId: string, nextIndex: number) => void;
   setBlockCollapsed: (blockId: string, isCollapsed: boolean) => void;
+  createSuggestionRun: (target: ActionTriggerTarget) => string | undefined;
+  completeSuggestionRun: (suggestionId: string, outputMarkdown: string) => void;
+  failSuggestionRun: (suggestionId: string, errorMessage: string) => void;
+  setSuggestionPanelCollapsed: (suggestionId: string, isCollapsed: boolean) => void;
+  dismissSuggestionRun: (suggestionId: string) => void;
   queueActionTarget: (target: ActionTriggerTarget) => void;
   clearPendingActionTarget: () => void;
   clearError: () => void;
@@ -94,8 +105,11 @@ export const useEditorStore = create<EditorState>((set) => ({
   deleteBlock: (blockId) => {
     set((state) => {
       try {
+        const nextBlocks = removeBlockById(state.document.blocks, blockId);
+        const nextSuggestions = state.document.suggestions.filter((suggestion) => suggestion.sourceBlockId !== blockId);
+
         return {
-          document: withUpdatedBlocks(state.document, removeBlockById(state.document.blocks, blockId)),
+          document: withUpdatedDocumentContent(state.document, nextBlocks, nextSuggestions),
           lastError: undefined,
         };
       } catch (error) {
@@ -163,6 +177,80 @@ export const useEditorStore = create<EditorState>((set) => ({
       }
     });
   },
+  createSuggestionRun: (target) => {
+    let createdSuggestionId: string | undefined;
+
+    set((state) => {
+      try {
+        assertBlockExists(state.document, target.blockId);
+        const sourceBlock = getBlockById(state.document, target.blockId);
+        const suggestion = createSuggestion({
+          sourceBlock,
+          actionId: target.actionId,
+          scope: target.scope,
+        });
+        createdSuggestionId = suggestion.id;
+
+        return {
+          document: withUpdatedSuggestions(state.document, [...state.document.suggestions, suggestion]),
+          pendingActionTarget: target,
+          lastError: undefined,
+        };
+      } catch (error) {
+        return { lastError: toErrorMessage(error) };
+      }
+    });
+
+    return createdSuggestionId;
+  },
+  completeSuggestionRun: (suggestionId, outputMarkdown) => {
+    set((state) => {
+      try {
+        return {
+          document: updateDocumentSuggestion(state.document, suggestionId, (suggestion) => completeSuggestion(suggestion, outputMarkdown)),
+          lastError: undefined,
+        };
+      } catch (error) {
+        return { lastError: toErrorMessage(error) };
+      }
+    });
+  },
+  failSuggestionRun: (suggestionId, errorMessage) => {
+    set((state) => {
+      try {
+        return {
+          document: updateDocumentSuggestion(state.document, suggestionId, (suggestion) => failSuggestion(suggestion, errorMessage)),
+          lastError: undefined,
+        };
+      } catch (error) {
+        return { lastError: toErrorMessage(error) };
+      }
+    });
+  },
+  setSuggestionPanelCollapsed: (suggestionId, isCollapsed) => {
+    set((state) => {
+      try {
+        return {
+          document: updateDocumentSuggestion(state.document, suggestionId, (suggestion) => setSuggestionCollapsed(suggestion, isCollapsed)),
+          lastError: undefined,
+        };
+      } catch (error) {
+        return { lastError: toErrorMessage(error) };
+      }
+    });
+  },
+  dismissSuggestionRun: (suggestionId) => {
+    set((state) => {
+      try {
+        return {
+          document: updateDocumentSuggestion(state.document, suggestionId, dismissSuggestion),
+          lastError: undefined,
+        };
+      } catch (error) {
+        return { lastError: toErrorMessage(error) };
+      }
+    });
+  },
   queueActionTarget: (target) => {
     set((state) => {
       try {
@@ -214,6 +302,37 @@ function insertBlockAfter(blocks: BlockModel[], blockId: string): BlockModel[] {
   return insertBlockAt(blocks, sourceBlock.order + 1);
 }
 
+function getBlockById(document: DocumentModel, blockId: string): BlockModel {
+  const targetBlock = document.blocks.find((block) => block.id === blockId);
+  if (!targetBlock) {
+    throw new Error(`Block not found: ${blockId}`);
+  }
+  return targetBlock;
+}
+
+function updateDocumentSuggestion(
+  document: DocumentModel,
+  suggestionId: string,
+  updater: (suggestion: SuggestionOutputModel) => SuggestionOutputModel,
+): DocumentModel {
+  const suggestionIndex = document.suggestions.findIndex((suggestion) => suggestion.id === suggestionId);
+
+  if (suggestionIndex < 0) {
+    throw new Error(`Suggestion not found: ${suggestionId}`);
+  }
+
+  const nextSuggestions = [...document.suggestions];
+  const sourceSuggestion = nextSuggestions[suggestionIndex];
+
+  if (!sourceSuggestion) {
+    throw new Error(`Suggestion not found: ${suggestionId}`);
+  }
+
+  nextSuggestions[suggestionIndex] = updater(sourceSuggestion);
+
+  return withUpdatedSuggestions(document, nextSuggestions);
+}
+
 function assertBlockExists(document: DocumentModel, blockId: string): void {
   const hasTargetBlock = document.blocks.some((block) => block.id === blockId);
 
@@ -226,6 +345,23 @@ function withUpdatedBlocks(document: DocumentModel, blocks: BlockModel[]): Docum
   return {
     ...document,
     blocks,
+    updatedAt: new Date().toISOString(),
+  };
+}
+
+function withUpdatedSuggestions(document: DocumentModel, suggestions: SuggestionOutputModel[]): DocumentModel {
+  return {
+    ...document,
+    suggestions,
+    updatedAt: new Date().toISOString(),
+  };
+}
+
+function withUpdatedDocumentContent(document: DocumentModel, blocks: BlockModel[], suggestions: SuggestionOutputModel[]): DocumentModel {
+  return {
+    ...document,
+    blocks,
+    suggestions,
     updatedAt: new Date().toISOString(),
   };
 }

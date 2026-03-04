@@ -3,8 +3,9 @@ import { useEffect, useRef, useState, type DragEvent } from "react";
 import { Card } from "../../../shared/ui/Card";
 import { Button } from "../../../shared/ui/Button";
 import { Input } from "../../../shared/ui/Input";
-import { PREDEFINED_AI_ACTIONS, useEditorStore, type ActionModel } from "../model";
+import { PREDEFINED_AI_ACTIONS, useEditorStore, type ActionModel, type SuggestionOutputModel } from "../model";
 import { MarkdownEditor } from "../components/MarkdownEditor";
+import { MarkdownPreview } from "../ui/MarkdownPreview";
 
 export function EditorHomePage(): JSX.Element {
   const document = useEditorStore((state) => state.document);
@@ -18,13 +19,19 @@ export function EditorHomePage(): JSX.Element {
   const moveBlockDown = useEditorStore((state) => state.moveBlockDown);
   const moveBlockToIndex = useEditorStore((state) => state.moveBlockToIndex);
   const setBlockCollapsed = useEditorStore((state) => state.setBlockCollapsed);
-  const queueActionTarget = useEditorStore((state) => state.queueActionTarget);
+  const createSuggestionRun = useEditorStore((state) => state.createSuggestionRun);
+  const completeSuggestionRun = useEditorStore((state) => state.completeSuggestionRun);
+  const failSuggestionRun = useEditorStore((state) => state.failSuggestionRun);
+  const dismissSuggestionRun = useEditorStore((state) => state.dismissSuggestionRun);
+  const setSuggestionPanelCollapsed = useEditorStore((state) => state.setSuggestionPanelCollapsed);
   const clearPendingActionTarget = useEditorStore((state) => state.clearPendingActionTarget);
   const pendingActionTarget = useEditorStore((state) => state.pendingActionTarget);
   const clearError = useEditorStore((state) => state.clearError);
   const [draggedBlockId, setDraggedBlockId] = useState<string | null>(null);
   const [dropTargetBlockId, setDropTargetBlockId] = useState<string | null>(null);
   const [openActionMenuBlockId, setOpenActionMenuBlockId] = useState<string | null>(null);
+  const [copiedSuggestionId, setCopiedSuggestionId] = useState<string | null>(null);
+  const completionTimerMapRef = useRef<Record<string, number>>({});
 
   const handleDragStart = (event: DragEvent<HTMLElement>, blockId: string): void => {
     event.dataTransfer.effectAllowed = "move";
@@ -67,13 +74,67 @@ export function EditorHomePage(): JSX.Element {
   };
 
   const handleActionSelect = (targetBlockId: string, action: ActionModel): void => {
-    queueActionTarget({
+    createSuggestionRun({
       blockId: targetBlockId,
       actionId: action.id,
       scope: action.scope,
     });
     setOpenActionMenuBlockId(null);
   };
+
+  const handleCopySuggestion = async (suggestion: SuggestionOutputModel): Promise<void> => {
+    if (!suggestion.outputMarkdown.trim()) {
+      return;
+    }
+
+    const didCopy = await copyTextToClipboard(suggestion.outputMarkdown);
+    if (!didCopy) {
+      failSuggestionRun(suggestion.id, "Unable to copy output. Clipboard access may be blocked.");
+      return;
+    }
+
+    setCopiedSuggestionId(suggestion.id);
+    window.setTimeout(() => {
+      setCopiedSuggestionId((current) => (current === suggestion.id ? null : current));
+    }, 1200);
+  };
+
+  useEffect(() => {
+    const loadingSuggestions = document.suggestions.filter((suggestion) => suggestion.status === "loading");
+
+    for (const suggestion of loadingSuggestions) {
+      if (completionTimerMapRef.current[suggestion.id]) {
+        continue;
+      }
+
+      completionTimerMapRef.current[suggestion.id] = window.setTimeout(() => {
+        delete completionTimerMapRef.current[suggestion.id];
+
+        const latestSuggestion = useEditorStore
+          .getState()
+          .document.suggestions.find((candidate) => candidate.id === suggestion.id);
+
+        if (!latestSuggestion || latestSuggestion.status !== "loading") {
+          return;
+        }
+
+        try {
+          completeSuggestionRun(suggestion.id, buildMockSuggestionOutput(latestSuggestion));
+        } catch (error) {
+          failSuggestionRun(suggestion.id, toErrorMessage(error));
+        }
+      }, 600);
+    }
+  }, [completeSuggestionRun, document.suggestions, failSuggestionRun]);
+
+  useEffect(() => {
+    return () => {
+      for (const timeoutId of Object.values(completionTimerMapRef.current)) {
+        window.clearTimeout(timeoutId);
+      }
+      completionTimerMapRef.current = {};
+    };
+  }, []);
 
   return (
     <div className="space-y-6">
@@ -141,6 +202,14 @@ export function EditorHomePage(): JSX.Element {
                 onDelete={deleteBlock}
                 onTitleCommit={updateBlockTitle}
                 onMarkdownChange={updateBlockMarkdown}
+              />
+              <BlockSuggestionList
+                blockOrder={index}
+                suggestions={document.suggestions.filter((suggestion) => suggestion.sourceBlockId === block.id && suggestion.status !== "dismissed")}
+                copiedSuggestionId={copiedSuggestionId}
+                onDismissSuggestion={dismissSuggestionRun}
+                onToggleSuggestionCollapsed={setSuggestionPanelCollapsed}
+                onCopySuggestion={handleCopySuggestion}
               />
               {isLast ? null : (
                 <BetweenBlockAiTrigger
@@ -401,9 +470,153 @@ function BetweenBlockAiTrigger({
   );
 }
 
+type BlockSuggestionListProps = {
+  blockOrder: number;
+  suggestions: SuggestionOutputModel[];
+  copiedSuggestionId: string | null;
+  onDismissSuggestion: (suggestionId: string) => void;
+  onToggleSuggestionCollapsed: (suggestionId: string, isCollapsed: boolean) => void;
+  onCopySuggestion: (suggestion: SuggestionOutputModel) => Promise<void>;
+};
+
+function BlockSuggestionList({
+  blockOrder,
+  suggestions,
+  copiedSuggestionId,
+  onDismissSuggestion,
+  onToggleSuggestionCollapsed,
+  onCopySuggestion,
+}: BlockSuggestionListProps): JSX.Element | null {
+  if (suggestions.length === 0) {
+    return null;
+  }
+
+  const sortedSuggestions = [...suggestions].sort((a, b) => a.createdAt.localeCompare(b.createdAt));
+
+  return (
+    <div className="mt-3 space-y-2">
+      {sortedSuggestions.map((suggestion, index) => (
+        <Card
+          key={suggestion.id}
+          title={`Suggestion ${index + 1}: ${getActionNameById(suggestion.actionId)}`}
+          className="border-teal-200 bg-teal-50/40"
+        >
+          <div
+            className="space-y-3"
+            aria-label={`Suggestion ${index + 1} for block ${blockOrder + 1}`}
+            data-suggestion-status={suggestion.status}
+          >
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <p className="text-xs font-medium uppercase tracking-wide text-teal-800">
+                {suggestion.scope === "document" ? "Document scope" : "Block scope"}
+              </p>
+              <div className="flex flex-wrap items-center gap-2">
+                <Button
+                  aria-label={`Toggle suggestion ${index + 1} for block ${blockOrder + 1}`}
+                  variant="ghost"
+                  onClick={() => onToggleSuggestionCollapsed(suggestion.id, !suggestion.isCollapsed)}
+                >
+                  {suggestion.isCollapsed ? "Expand" : "Collapse"}
+                </Button>
+                <Button
+                  variant="secondary"
+                  aria-label={`Copy all from suggestion ${index + 1} for block ${blockOrder + 1}`}
+                  disabled={suggestion.status !== "ready" || !suggestion.outputMarkdown.trim()}
+                  onClick={() => void onCopySuggestion(suggestion)}
+                >
+                  {copiedSuggestionId === suggestion.id ? "Copied" : "Copy All"}
+                </Button>
+                <Button aria-label={`Dismiss suggestion ${index + 1} for block ${blockOrder + 1}`} variant="ghost" onClick={() => onDismissSuggestion(suggestion.id)}>
+                  Dismiss
+                </Button>
+              </div>
+            </div>
+
+            {suggestion.isCollapsed ? null : (
+              <div className="rounded-lg border border-teal-200/80 bg-white px-3 py-2">
+                {suggestion.status === "loading" ? (
+                  <p className="text-sm text-zinc-700">Generating suggestion output...</p>
+                ) : null}
+                {suggestion.status === "error" ? (
+                  <p className="text-sm text-rose-700">Suggestion failed: {suggestion.errorMessage ?? "Unknown error."}</p>
+                ) : null}
+                {suggestion.status === "ready" ? <MarkdownPreview markdown={suggestion.outputMarkdown} /> : null}
+              </div>
+            )}
+          </div>
+        </Card>
+      ))}
+    </div>
+  );
+}
+
 function getActionNameById(actionId: string): string {
   const predefinedAction = PREDEFINED_AI_ACTIONS.find((action) => action.id === actionId);
   return predefinedAction?.name ?? actionId;
+}
+
+function buildMockSuggestionOutput(suggestion: SuggestionOutputModel): string {
+  const actionName = getActionNameById(suggestion.actionId);
+  const sourceTitle = suggestion.sourceBlockSnapshot.title || `Block ${suggestion.sourceBlockSnapshot.order + 1}`;
+  const sourceMarkdown = suggestion.sourceBlockSnapshot.markdown.trim() || "_No source content provided._";
+
+  return [
+    `### ${actionName} Suggestions`,
+    "",
+    `Source block: **${sourceTitle}**`,
+    `Scope: **${suggestion.scope === "document" ? "Document" : "Block"}**`,
+    "",
+    "1. Clarify measurable outcomes and acceptance criteria.",
+    "2. Add at least one edge case to prevent ambiguous implementation.",
+    "3. Confirm dependencies and constraints before finalizing this section.",
+    "",
+    "#### Source Snapshot",
+    "",
+    sourceMarkdown,
+  ].join("\n");
+}
+
+async function copyTextToClipboard(text: string): Promise<boolean> {
+  if (typeof navigator !== "undefined" && navigator.clipboard?.writeText) {
+    try {
+      await navigator.clipboard.writeText(text);
+      return true;
+    } catch {
+      // Fall back to selection copy if clipboard API is not available.
+    }
+  }
+
+  if (typeof document === "undefined") {
+    return false;
+  }
+
+  const textArea = document.createElement("textarea");
+  textArea.value = text;
+  textArea.setAttribute("readonly", "true");
+  textArea.style.position = "fixed";
+  textArea.style.opacity = "0";
+  textArea.style.pointerEvents = "none";
+
+  document.body.appendChild(textArea);
+  textArea.select();
+
+  let copied = false;
+  try {
+    copied = document.execCommand("copy");
+  } catch {
+    copied = false;
+  }
+
+  document.body.removeChild(textArea);
+
+  return copied;
+}
+
+function toErrorMessage(error: unknown): string {
+  if (error instanceof Error) {
+    return error.message;
+  }
+  return "Unexpected suggestion error.";
 }
 
 function getBlockOrderById(blocks: { id: string }[], blockId: string): number {

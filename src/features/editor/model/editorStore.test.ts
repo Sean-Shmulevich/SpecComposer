@@ -113,4 +113,71 @@ describe("editorStore", () => {
     useEditorStore.getState().clearPendingActionTarget();
     expect(useEditorStore.getState().pendingActionTarget).toBeUndefined();
   });
+
+  it("creates and updates suggestion outputs without mutating source blocks", () => {
+    const suggestionId = useEditorStore.getState().createSuggestionRun({
+      blockId: "intro",
+      actionId: "gap-hunter",
+      scope: "block",
+    });
+    expect(suggestionId).toBeTruthy();
+
+    const createdSuggestion = useEditorStore.getState().document.suggestions[0];
+    expect(createdSuggestion?.status).toBe("loading");
+    expect(createdSuggestion?.sourceBlockSnapshot.markdown).toBe("");
+
+    useEditorStore.getState().updateBlockMarkdown("intro", "Updated block content");
+    useEditorStore.getState().completeSuggestionRun(suggestionId!, "Suggested output");
+    useEditorStore.getState().setSuggestionPanelCollapsed(suggestionId!, true);
+
+    const updatedSuggestion = useEditorStore.getState().document.suggestions[0];
+    expect(updatedSuggestion?.status).toBe("ready");
+    expect(updatedSuggestion?.outputMarkdown).toBe("Suggested output");
+    expect(updatedSuggestion?.isCollapsed).toBe(true);
+    expect(updatedSuggestion?.sourceBlockSnapshot.markdown).toBe("");
+  });
+
+  it("supports multiple suggestions per block and dismisses independently", () => {
+    const firstId = useEditorStore.getState().createSuggestionRun({
+      blockId: "intro",
+      actionId: "gap-hunter",
+      scope: "block",
+    });
+    const secondId = useEditorStore.getState().createSuggestionRun({
+      blockId: "intro",
+      actionId: "consistency-check",
+      scope: "document",
+    });
+
+    useEditorStore.getState().completeSuggestionRun(firstId!, "First");
+    useEditorStore.getState().failSuggestionRun(secondId!, "Rate limited");
+    useEditorStore.getState().dismissSuggestionRun(firstId!);
+
+    const suggestions = useEditorStore.getState().document.suggestions;
+    expect(suggestions).toHaveLength(2);
+    expect(suggestions.find((suggestion) => suggestion.id === firstId)?.status).toBe("dismissed");
+    expect(suggestions.find((suggestion) => suggestion.id === secondId)?.status).toBe("error");
+  });
+
+  it("removes block suggestions when the source block is deleted", () => {
+    useEditorStore.getState().addBlock("intro");
+    const secondBlockId = useEditorStore.getState().document.blocks[1]?.id;
+    expect(secondBlockId).toBeTruthy();
+
+    useEditorStore.getState().createSuggestionRun({
+      blockId: "intro",
+      actionId: "gap-hunter",
+      scope: "block",
+    });
+    useEditorStore.getState().createSuggestionRun({
+      blockId: secondBlockId!,
+      actionId: "scenario-expander",
+      scope: "block",
+    });
+
+    useEditorStore.getState().deleteBlock(secondBlockId!);
+
+    expect(useEditorStore.getState().document.suggestions).toHaveLength(1);
+    expect(useEditorStore.getState().document.suggestions[0]?.sourceBlockId).toBe("intro");
+  });
 });
