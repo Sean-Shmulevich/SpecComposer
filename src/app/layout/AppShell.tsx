@@ -1,11 +1,14 @@
+import { useState } from "react";
 import { Outlet } from "react-router-dom";
 
 import { useUiStore } from "../store/uiStore";
 import { Button } from "../../shared/ui/Button";
+import { AiProviderSettingsPanel } from "../../features/ai/components/AiProviderSettingsPanel";
 
 export function AppShell(): JSX.Element {
   const sidebarOpen = useUiStore((state) => state.sidebarOpen);
   const toggleSidebar = useUiStore((state) => state.toggleSidebar);
+  const [isSettingsOpen, setIsSettingsOpen] = useState(false);
 
   return (
     <div className="mx-auto flex min-h-screen max-w-7xl flex-col px-4 py-6 sm:px-6 lg:px-8">
@@ -14,9 +17,14 @@ export function AppShell(): JSX.Element {
           <p className="text-xs font-semibold uppercase tracking-[0.2em] text-zinc-500">SpecComposer</p>
           <h1 className="text-xl font-semibold text-ink">Structured Spec Workspace</h1>
         </div>
-        <Button variant="ghost" onClick={toggleSidebar} aria-label="Toggle outline panel">
-          {sidebarOpen ? "Hide Outline" : "Show Outline"}
-        </Button>
+        <div className="flex items-center gap-2">
+          <Button variant="ghost" onClick={() => setIsSettingsOpen(true)} aria-label="Open AI provider settings">
+            AI Settings
+          </Button>
+          <Button variant="ghost" onClick={toggleSidebar} aria-label="Toggle outline panel">
+            {sidebarOpen ? "Hide Outline" : "Show Outline"}
+          </Button>
+        </div>
       </header>
 
       <main className="grid flex-1 gap-6 lg:grid-cols-[260px_1fr]">
@@ -30,6 +38,7 @@ export function AppShell(): JSX.Element {
           <Outlet />
         </section>
       </main>
+      {isSettingsOpen ? <AiProviderSettingsPanel onClose={() => setIsSettingsOpen(false)} /> : null}
     </div>
   );
 }

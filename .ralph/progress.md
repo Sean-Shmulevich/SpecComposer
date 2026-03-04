@@ -70,3 +70,9 @@ All tests are passing.
 **Task T7 complete** — Build suggestion panel and output lifecycle
 
 (iteration 6)
+
+## 2026-03-04 18:35:43 UTC
+
+**Task T8 complete** — Implement BYO API key provider settings
+
+(iteration 1)

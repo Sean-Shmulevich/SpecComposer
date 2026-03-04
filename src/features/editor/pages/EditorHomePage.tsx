@@ -3,9 +3,13 @@ import { useEffect, useRef, useState, type DragEvent } from "react";
 import { Card } from "../../../shared/ui/Card";
 import { Button } from "../../../shared/ui/Button";
 import { Input } from "../../../shared/ui/Input";
-import { PREDEFINED_AI_ACTIONS, useEditorStore, type ActionModel, type SuggestionOutputModel } from "../model";
+import { PREDEFINED_AI_ACTIONS, useEditorStore, type ActionModel, type DocumentModel, type SuggestionOutputModel } from "../model";
 import { MarkdownEditor } from "../components/MarkdownEditor";
 import { MarkdownPreview } from "../ui/MarkdownPreview";
+import { requestProviderCompletion } from "../../ai/lib/providerClient";
+import { buildActionPrompt } from "../../ai/lib/promptBuilder";
+import { isProviderSettingsConfigured } from "../../ai/model/providerSettings";
+import { useProviderSettingsStore } from "../../ai/model/providerSettingsStore";
 
 export function EditorHomePage(): JSX.Element {
   const document = useEditorStore((state) => state.document);
@@ -110,19 +114,14 @@ export function EditorHomePage(): JSX.Element {
       completionTimerMapRef.current[suggestion.id] = window.setTimeout(() => {
         delete completionTimerMapRef.current[suggestion.id];
 
-        const latestSuggestion = useEditorStore
-          .getState()
-          .document.suggestions.find((candidate) => candidate.id === suggestion.id);
+        const latestEditorState = useEditorStore.getState();
+        const latestSuggestion = latestEditorState.document.suggestions.find((candidate) => candidate.id === suggestion.id);
 
         if (!latestSuggestion || latestSuggestion.status !== "loading") {
           return;
         }
 
-        try {
-          completeSuggestionRun(suggestion.id, buildMockSuggestionOutput(latestSuggestion));
-        } catch (error) {
-          failSuggestionRun(suggestion.id, toErrorMessage(error));
-        }
+        void generateSuggestionOutput(latestSuggestion, latestEditorState.document, completeSuggestionRun, failSuggestionRun);
       }, 600);
     }
   }, [completeSuggestionRun, document.suggestions, failSuggestionRun]);
@@ -553,6 +552,48 @@ function BlockSuggestionList({
 function getActionNameById(actionId: string): string {
   const predefinedAction = PREDEFINED_AI_ACTIONS.find((action) => action.id === actionId);
   return predefinedAction?.name ?? actionId;
+}
+
+function getActionById(actionId: string, actions: ActionModel[]): ActionModel | undefined {
+  return actions.find((action) => action.id === actionId);
+}
+
+async function generateSuggestionOutput(
+  suggestion: SuggestionOutputModel,
+  document: DocumentModel,
+  completeSuggestionRun: (suggestionId: string, outputMarkdown: string) => void,
+  failSuggestionRun: (suggestionId: string, errorMessage: string) => void,
+): Promise<void> {
+  try {
+    const action = getActionById(suggestion.actionId, [...PREDEFINED_AI_ACTIONS, ...document.customActions]);
+
+    if (!action) {
+      throw new Error(`Action not found: ${suggestion.actionId}`);
+    }
+
+    const providerSettings = useProviderSettingsStore.getState().savedSettings;
+
+    if (!isProviderSettingsConfigured(providerSettings)) {
+      completeSuggestionRun(suggestion.id, buildMockSuggestionOutput(suggestion));
+      return;
+    }
+
+    const prompt = buildActionPrompt({
+      action,
+      suggestion,
+      blocks: document.blocks,
+    });
+
+    const output = await requestProviderCompletion({
+      settings: providerSettings,
+      systemPrompt: prompt.systemPrompt,
+      userPrompt: prompt.userPrompt,
+    });
+
+    completeSuggestionRun(suggestion.id, output);
+  } catch (error) {
+    failSuggestionRun(suggestion.id, toErrorMessage(error));
+  }
 }
 
 function buildMockSuggestionOutput(suggestion: SuggestionOutputModel): string {

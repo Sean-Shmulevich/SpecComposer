@@ -2,7 +2,7 @@
   "version": 1,
   "prd_path": "/home/jackson/openclaw/SpecComposer/PRD.md",
   "created_at": "2026-03-04T17:44:24.438490380Z",
-  "updated_at": "2026-03-04T18:17:36.868022168Z",
+  "updated_at": "2026-03-04T18:35:43.703501973Z",
   "tasks": [
     {
       "id": "T1",
@@ -85,10 +85,11 @@
       "title": "Implement BYO API key provider settings",
       "description": "Create settings UI for user-managed provider and API key configuration and store them locally. Support client-side calls to selected LLM provider endpoints.",
       "priority": 8,
-      "status": "pending",
+      "status": "complete",
       "depends_on": [
         "T1"
-      ]
+      ],
+      "completed_at": "2026-03-04T18:35:43.703501658Z"
     },
     {
       "id": "T9",

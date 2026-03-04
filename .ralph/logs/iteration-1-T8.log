@@ -1,0 +1,643 @@
+=== EXIT CODE: Some(0) ===
+
+=== STDOUT ===
+<promise>COMPLETE</promise>
+
+
+=== STDERR ===
+Reading prompt from stdin...
+OpenAI Codex v0.98.0 (research preview)
+--------
+workdir: /home/jackson/openclaw/SpecComposer
+model: gpt-5.3-codex
+provider: openai
+approval: never
+sandbox: workspace-write [workdir, /tmp, $TMPDIR]
+reasoning effort: medium
+reasoning summaries: auto
+session id: 019cba21-db4a-76b1-a90b-cb67e63e746b
+--------
+user
+You are an expert software engineer. Your mission is to implement a specific task from a PRD inside the current repository.
+
+## Current Task
+
+**Task ID**: T8
+**Title**: Implement BYO API key provider settings
+**Description**: Create settings UI for user-managed provider and API key configuration and store them locally. Support client-side calls to selected LLM provider endpoints.
+
+## All Tasks (for context)
+
+- [T1/complete] ✅ — Initialize React TypeScript app foundation (deps: —)
+- [T2/complete] ✅ — Define document block and action models (deps: T1)
+- [T3/complete] ✅ — Build block list editing workflow (deps: T2)
+- [T4/complete] ✅ — Integrate Markdown editor with preview toggle (deps: T3)
+- [T5/complete] ✅ — Add block collapse and drag reorder (deps: T3, T4)
+- [T6/complete] ✅ — Implement between-block AI action trigger UX (deps: T5)
+- [T7/complete] ✅ — Build suggestion panel and output lifecycle (deps: T6)
+- [T8/pending] ⏳ — Implement BYO API key provider settings (deps: T1)
+- [T9/pending] ⏳ — Wire AI execution and scope-aware prompting (deps: T7, T8)
+- [T10/pending] ⏳ — Ship predefined V1 AI action catalog (deps: T9)
+- [T11/pending] ⏳ — Add local document storage and autosave (deps: T2, T5)
+- [T12/pending] ⏳ — Implement clean Markdown export pipeline (deps: T4, T10, T11)
+
+
+## PRD
+
+# SpecComposer — Product Requirements Document
+
+**Version:** 0.1 (Draft)
+**Status:** In Progress
+**Last Updated:** 2026-02-27
+
+---
+
+## 1. Overview
+
+### 1.1 Problem Statement
+
+Writing business specifications and functional requirements is hard. The process is non-linear, inconsistent, and prone to gaps. Existing tools either treat the document as one flat blob of text (Google Docs, Notion) or require heavy tooling overhead (Jira, Confluence). There is no tool that treats a spec document as a set of **discrete, refineable units** that an AI can act on intelligently.
+
+### 1.2 Vision
+
+SpecComposer is an AI-assisted Markdown editor modeled after Jupyter Notebooks — but for structured prose. Each "block" is a self-contained section of a requirements document. Between blocks, users can invoke AI actions to expand, critique, clean up, or validate the content above. The AI is a collaborator, not an autocomplete.
+
+### 1.3 Target Audience
+
+- Software product managers writing functional/non-functional requirements
+- Technical leads translating business needs into structured specs
+- Founders and small teams drafting MVPs without a formal PM structure
+- Technical writers maintaining living specification documents
+
+---
+
+## 2. Core Concepts
+
+### 2.1 The Block
+
+A **Block** is the fundamental unit of SpecComposer. It maps roughly to a section of a Markdown document — a heading followed by its associated content (paragraphs, bullet lists, numbered lists, etc.).
+
+**Key properties:**
+- Has a **title** (typically a Markdown `##` or `###` heading)
+- Contains **freeform Markdown** content: prose, bullet lists, numbered lists, tables
+- Is **independently addressable** by AI actions
+- Has no schema — content type is inferred by the AI at action time
+- Is **portable**: blocks can be pasted in from external Markdown or started fresh
+
+**What a block is NOT:**
+- A code cell (no execution)
+- A database row (no enforced schema)
+- A form (no fixed fields)
+
+### 2.2 The AI Action
+
+An **AI Action** is an operation the user invokes between or on a block. Actions produce output that appears **below the block** as a suggestion panel. The user reviews the output and manually merges what they want into the block.
+
+**Action scope:**
+- **Block-scoped:** AI only sees the content of the target block
+- **Document-scoped:** AI sees all blocks in the current file as context
+
+**Action output behavior:**
+- Output appears in a collapsible suggestion panel beneath the block
+- Output is **never auto-applied** — user must explicitly copy/merge content into the block
+- Output panel can be dismissed without affecting the block
+- Multiple action outputs can coexist below a block simultaneously
+
+### 2.3 The Document
+
+A SpecComposer document is a sequence of blocks. It maps 1:1 to a standard Markdown file on export.
+
+**Export behavior:**
+- All AI action outputs and suggestion panels are stripped
+- Block titles and content are serialized as plain Markdown
+- The output is a clean, portable `.md` file
+
+---
+
+## 3. Features
+
+### 3.1 Block Editor
+
+- Blocks are rendered in a vertical list, top to bottom
+- Each block has:
+  - An editable title field
+  - A Markdown editor body (with live preview toggle)
+  - An AI action toolbar that appears between blocks
+- Blocks can be reordered via drag-and-drop
+- Blocks can be added, deleted, duplicated
+- Blocks can be collapsed to title-only view for document overview
+
+### 3.2 Predefined AI Actions (V1 Set)
+
+These are the core built-in actions. All are available in block scope by default; document scope is an explicit opt-in toggle per action.
+
+#### `Gap Hunter`
+- **What it does:** Identifies missing edge cases, unstated assumptions, and uncovered scenarios in a block
+- **Best for:** Functional requirement lists
+- **Example output:** "This block defines the happy path for user login but does not address: rate limiting, account lockout, SSO/OAuth flows, or session expiry behavior."
+- **Scope:** Block (with optional Document toggle to cross-reference other blocks)
+
+#### `Ambiguity Destroyer`
+- **What it does:** Finds vague or unmeasurable language and suggests concrete, specific alternatives
+- **Best for:** Non-functional requirements ("the system should be fast")
+- **Example output:** "'Fast' is undefined. Consider: p95 API response time < 200ms, page LCP < 2.5s (Core Web Vitals), or support 5,000 concurrent users at peak load."
+- **Scope:** Block
+
+#### `Consistency Check`
+- **What it does:** Reviews the current block for internal contradictions or conflicting statements
+- **Best for:** Any requirements block after a round of editing
+- **Example output:** "Requirement 3 states the system must support offline mode. Requirement 7 states all data must sync in real-time. These conflict — clarify when real-time sync is required vs. when offline is acceptable."
+- **Scope:** Block or Document
+
+#### `Scenario Expander`
+- **What it does:** Takes a list of features or requirements and generates corresponding user stories or Gherkin-style acceptance criteria
+- **Best for:** Feature blocks that need test coverage framing
+- **Example output:** Given/When/Then scenarios for each listed requirement
+- **Scope:** Block
+
+#### `Stakeholder Review`
+- **What it does:** Critiques the document from a specified stakeholder perspective
+- **Personas available:** Developer, Product Manager, Security Engineer, UX Designer, Legal/Compliance
+- **Best for:** Document-level sanity check before sharing externally
+- **Example output:** "From a Security Engineer's perspective: there is no mention of authentication token expiry, data encryption at rest, or GDPR compliance requirements."
+- **Scope:** Document only
+
+#### `Spell & Style Correction`
+- **What it does:** Grammar, spelling, and professional tone cleanup. No structural changes.
+- **Scope:** Block
+
+### 3.3 User-Defined Actions
+
+Users can define custom AI actions stored at the application level (global) or per-document (local, saved in document frontmatter).
+
+**Each custom action defines:**
+- A **name** (displayed in the action menu)
+- A **prompt template** (supports `{{block_content}}` and `{{document_content}}` variables)
+- A **scope** (block or document)
+- An optional **description**
+
+**Example custom action:**
+```
+Name: "Check Against Stripe API Constraints"
+Prompt: "Review the following requirements block and identify any constraints or limitations imposed by the Stripe API that might affect implementation:\n\n{{block_content}}"
+Scope: Block
+```
+
+### 3.4 Document Management
+
+- Documents are stored as `.md` files locally (browser LocalStorage for V1, file system for V2)
+- Document list/sidebar for navigating multiple specs
+- Autosave on every edit
+- Export to clean Markdown (all AI metadata stripped)
+- Import from existing Markdown (splits on heading levels into blocks)
+
+---
+
+## 4. UX & Interaction Design
+
+### 4.1 Core Interaction Loop
+
+```
+1. User creates a block (or pastes in existing Markdown)
+2. User writes/edits content in block editor
+3. User clicks AI action button between blocks
+4. AI action runs, suggestion panel appears below block
+5. User reads output, manually copies/rewrites block content
+6. User dismisses suggestion panel
+7. Repeat
+```
+
+### 4.2 Action Trigger UX
+
+- A subtle `+ AI` button appears between blocks on hover
+- Clicking it opens a dropdown with all available actions
+- Document-scoped actions are visually distinguished (e.g., a globe icon)
+- Running an action shows a loading state in the suggestion panel
+- Completed output is collapsible/expandable
+
+### 4.3 Suggestion Panel
+
+- Appears inline below the source block
+- Styled differently from block content (distinct background/border)
+- Has a copy-all button and a dismiss button
+- Does NOT modify the block automatically
+
+---
+
+## 5. Technical Architecture (High-Level)
+
+### 5.1 Frontend
+
+- **Framework:** React (with TypeScript) — chosen for ecosystem maturity and component model
+- **Editor:** ProseMirror or CodeMirror 6 for the Markdown editor (both support custom block structures)
+- **Styling:** Tailwind CSS
+- **State management:** Zustand or Jotai (lightweight, no Redux overhead for V1)
+
+### 5.2 AI Integration
+
+- **V1:** BYO API key (OpenAI GPT-4o or Anthropic Claude) — no hosted backend required
+- API key stored in browser LocalStorage (user-managed)
+- All LLM calls made client-side to provider API directly
+- Prompt templates are built and dispatched in the frontend
+
+### 5.3 Data Storage
+
+- **V1:** LocalStorage / IndexedDB for document persistence (local-first, no login required)
+- **V2:** Optional backend (Node.js + SQLite or Supabase) for sync and collaboration
+
+### 5.4 Export
+
+- Markdown serialization strips all non-content metadata from blocks
+- Output is a valid, clean `.md` file compatible with any Markdown renderer
+
+---
+
+## 6. Out of Scope (V1)
+
+- Real-time collaboration / multiplayer
+- Code cell execution
+- Version history / git integration (planned for V2)
+- Mobile support
+- Native desktop app (Electron/Tauri)
+- Built-in AI model (no hosted inference in V1)
+
+---
+
+## 7. Success Metrics
+
+- User can create a multi-block spec document and export clean Markdown in < 5 minutes
+- AI actions return contextually relevant output for requirements blocks > 80% of user satisfaction rating
+- Custom actions are used by > 30% of active users (indicating the preset actions leave gaps)
+- Document import from existing Markdown works without data loss
+
+---
+
+## 8. Open Questions
+
+1. **Block isolation vs. document awareness:** Should "Gap Hunter" automatically cross-reference other blocks, or is that a separate explicit action? (Recommendation: explicit for V1 — keep UX simple.)
+2. **Output merge UX:** Is copy-paste sufficient, or do we need click-to-insert buttons per suggestion item?
+3. **Custom prompt storage:** Per-document frontmatter vs. global app settings?
+4. **Stack answered:** React + BYO key + LocalStorage for V1.
+
+---
+
+## 9. Milestones
+
+| Phase | Scope | Target |
+|---|---|---|
+| V0 | Block editor with Markdown, no AI | MVP shell |
+| V1 | Predefined AI actions, BYO key, export | Public open source release |
+| V2 | Custom actions, document import, file system storage | Feature complete |
+| V3 | Collaboration, version history | Growth phase |
+
+
+## Progress Log
+
+## 2026-03-04 19:58:31 UTC
+
+**Iteration 3 — Task T2 complete**
+
+All models defined in `src/features/editor/model/documentModels.ts` as per the PRD.
+Added a missing test for `setBlockCollapsed` in `src/features/editor/model/documentModels.test.ts`.
+All tests are passing.
+## 2026-03-04 17:58:20 UTC
+
+**Task T2 complete** — Define document block and action models
+
+(iteration 3)
+
+## 2026-03-04 17:59:58 UTC
+
+**Task T2 complete** — Define document block and action models
+
+(iteration 1)
+
+## 2026-03-04 18:01:55 UTC
+
+**Task T3 complete** — Build block list editing workflow
+
+(iteration 4)
+
+## 2026-03-04 18:02:45 UTC
+
+**Task T3 complete** — Build block list editing workflow
+
+(iteration 2)
+
+## 2026-03-04 18:06:27 UTC
+
+**Task T4 complete** — Integrate Markdown editor with preview toggle
+
+(iteration 5)
+
+## 2026-03-04 18:07:54 UTC
+
+**Task T4 complete** — Integrate Markdown editor with preview toggle
+
+(iteration 3)
+
+## 2026-03-04 18:09:03 UTC
+
+**Task T5 complete** — Add block collapse and drag reorder
+
+(iteration 6)
+
+## 2026-03-04 18:10:03 UTC
+
+**Task T5 complete** — Add block collapse and drag reorder
+
+(iteration 4)
+
+## 2026-03-04 18:13:41 UTC
+
+**Task T6 complete** — Implement between-block AI action trigger UX
+
+(iteration 7)
+
+## 2026-03-04 18:13:54 UTC
+
+**Task T6 complete** — Implement between-block AI action trigger UX
+
+(iteration 5)
+
+## 2026-03-04 18:17:36 UTC
+
+**Task T7 complete** — Build suggestion panel and output lifecycle
+
+(iteration 6)
+
+
+## Instructions
+
+1. Implement **"Implement BYO API key provider settings"** as described above.
+2. Write clean, production-quality code — handle errors, add comments where helpful.
+3. If a test suite exists (cargo test, npm test, pytest, etc.) run it and fix any failures.
+4. When the task is **fully and completely done**, output this token on its own line:
+
+   <promise>COMPLETE</promise>
+
+5. If you cannot finish in this iteration, do as much as possible and explain what still remains — do NOT output the completion token.
+
+Only output `<promise>COMPLETE</promise>` when you are genuinely confident the task is done.
+
+mcp startup: no servers
+
+thinking
+**Confirming skill applicability**
+codex
+Implementing T8 now: I’ll first inspect the existing app structure and AI-related state so I can add provider/API key settings in a way that fits current patterns, then wire local storage and client-side provider request helpers.
+exec
+/usr/bin/zsh -lc 'ls -la' in /home/jackson/openclaw/SpecComposerexec
+/usr/bin/zsh -lc 'rg --files' in /home/jackson/openclaw/SpecComposerexec
+/usr/bin/zsh -lc 'rg -n "ai|provider|api key|settings|suggestion|action" src' in /home/jackson/openclaw/SpecComposer succeeded in 50ms:
+tsconfig.json
+index.html
+package.json
+package-lock.json
+README.md
+tailwind.config.ts
+postcss.config.cjs
+vite.config.ts
+tsconfig.node.json
+PRD.md
+src/main.tsx
+src/styles.css
+src/vite-env.d.ts
+src/shared/lib/cn.ts
+src/shared/ui/index.ts
+src/shared/ui/TextArea.tsx
+src/shared/ui/Input.tsx
+src/shared/ui/Card.tsx
+src/shared/ui/Button.tsx
+src/app/store/uiStore.ts
+ succeeded in 50ms:
+total 220
+drwxr-xr-x 1 jackson jackson    360 Mar  4 20:23 .
+drwxr-xr-x 1 jackson jackson   1078 Mar  4 19:43 ..
+drwxr-xr-x 1 jackson jackson    144 Mar  4 20:35 .git
+-rw-r--r-- 1 jackson jackson    114 Mar  4 19:48 .gitignore
+drwxr-xr-x 1 jackson jackson     58 Mar  4 20:35 .ralph
+-rw-r--r-- 1 jackson jackson  10219 Mar  4 19:43 PRD.md
+-rw-r--r-- 1 jackson jackson    419 Mar  4 19:45 README.md
+drwxr-xr-x 1 jackson jackson     32 Mar  4 20:02 dist
+-rw-r--r-- 1 jackson jackson    448 Mar  4 19:44 index.html
+drwxr-xr-x 1 jackson jackson   4136 Mar  4 20:02 node_modules
+-rw-r--r-- 1 jackson jackson 174608 Mar  4 19:58 package-lock.json
+-rw-r--r-- 1 jackson jackson    897 Mar  4 19:48 package.json
+-rw-r--r-- 1 jackson jackson     83 Mar  4 19:44 postcss.config.cjs
+drwxr-xr-x 1 jackson jackson      0 Mar  4 19:44 public
+drwxr-xr-x 1 jackson jackson     96 Mar  4 20:02 src
+-rw-r--r-- 1 jackson jackson    530 Mar  4 19:44 tailwind.config.ts
+-rw-r--r-- 1 jackson jackson    566 Mar  4 19:44 tsconfig.json
+-rw-r--r-- 1 jackson jackson    210 Mar  4 19:44 tsconfig.node.json
+-rw-r--r-- 1 jackson jackson    136 Mar  4 19:44 vite.config.ts
+ succeeded in 51ms:
+src/styles.css:3:@tailwind base;
+src/styles.css:4:@tailwind components;
+src/styles.css:5:@tailwind utilities;
+src/shared/lib/cn.ts:2:import { twMerge } from "tailwind-merge";
+src/app/layout/AppShell.test.tsx:8:import { AI_PROVIDER_SETTINGS_STORAGE_KEY, createDefaultProviderSettings, saveProviderSettingsToStorage } from "../../features/ai/model/providerSettings";
+src/app/layout/AppShell.test.tsx:9:import { resetProviderSettingsStoreForTests } from "../../features/ai/model/providerSettingsStore";
+src/app/layout/AppShell.test.tsx:35:  it("opens AI settings panel and saves provider configuration", () => {
+src/app/layout/AppShell.test.tsx:38:    fireEvent.click(screen.getByRole("button", { name: "Open AI provider settings" }));
+src/app/layout/AppShell.test.tsx:39:    expect(screen.getByRole("dialog", { name: "AI provider settings" })).toBeInTheDocument();
+src/app/layout/AppShell.test.tsx:41:    fireEvent.change(screen.getByLabelText("Select AI provider"), { target: { value: "anthropic" } });
+src/app/layout/AppShell.test.tsx:49:    expect(raw).toContain("anthropic");
+src/app/layout/AppShell.test.tsx:50:    expect(raw).toContain("claude-3-7-sonnet-latest");
+src/app/layout/AppShell.test.tsx:51:    expect(raw).toContain("my-key");
+src/features/ai/components/AiProviderSettingsPanel.tsx:9:} from "../model/providerSettings";
+src/features/ai/components/AiProviderSettingsPanel.tsx:10:import { useProviderSettingsStore } from "../model/providerSettingsStore";
+src/features/ai/components/AiProviderSettingsPanel.tsx:44:      <div className="w-full max-w-xl" role="dialog" aria-label="AI provider settings" aria-modal="true" onClick={(event) => event.stopPropagation()}>
+src/features/ai/components/AiProviderSettingsPanel.tsx:47:          description="Configure your provider and API key. Keys are stored locally in this browser and used for client-side requests."
+src/features/ai/components/AiProviderSettingsPanel.tsx:52:              <label className="mb-1 block text-sm font-medium text-zinc-800" htmlFor="provider-select">
+src/features/ai/components/AiProviderSettingsPanel.tsx:56:                id="provider-select"
+src/features/ai/components/AiProviderSettingsPanel.tsx:57:                aria-label="Select AI provider"
+
+thinking
+**Verifying existing settings UI implementation**
+codex
+I found that much of T8 is already scaffolded (`providerSettings`, store, settings panel, and provider client). Next I’m reviewing those files for gaps against the PRD and then I’ll patch anything missing before running the full test suite.
+exec
+/usr/bin/zsh -lc "sed -n '1,220p' src/features/ai/model/providerSettings.ts" in /home/jackson/openclaw/SpecComposerexec
+/usr/bin/zsh -lc "sed -n '1,280p' src/features/ai/model/providerSettingsStore.ts" in /home/jackson/openclaw/SpecComposerexec
+/usr/bin/zsh -lc "sed -n '1,260p' src/features/ai/components/AiProviderSettingsPanel.tsx" in /home/jackson/openclaw/SpecComposerexec
+/usr/bin/zsh -lc "sed -n '1,260p' src/features/ai/lib/providerClient.ts" in /home/jackson/openclaw/SpecComposer succeeded in 51ms:
+export const LLM_PROVIDERS = ["openai", "anthropic"] as const;
+
+export type LlmProvider = (typeof LLM_PROVIDERS)[number];
+
+export interface ProviderSettings {
+  provider: LlmProvider;
+  model: string;
+  apiKey: string;
+}
+
+export const PROVIDER_LABELS: Record<LlmProvider, string> = {
+  openai: "OpenAI",
+  anthropic: "Anthropic",
+};
+
+export const DEFAULT_MODEL_BY_PROVIDER: Record<LlmProvider, string> = {
+  openai: "gpt-4o-mini",
+  anthropic: "claude-3-5-haiku-latest",
+};
+
+ succeeded in 51ms:
+import { create } from "zustand";
+
+import {
+  DEFAULT_MODEL_BY_PROVIDER,
+  createDefaultProviderSettings,
+  isProviderSettingsConfigured,
+  loadProviderSettingsFromStorage,
+  saveProviderSettingsToStorage,
+  type LlmProvider,
+  type ProviderSettings,
+} from "./providerSettings";
+
+export type ProviderSettingsState = {
+  draftSettings: ProviderSettings;
+  savedSettings: ProviderSettings;
+  hasSavedCredentials: boolean;
+  isDirty: boolean;
+  lastError?: string;
+  setProvider: (provider: LlmProvider) => void;
+  setModel: (model: string) => void;
+ succeeded in 51ms:
+import { useEffect } from "react";
+
+import { Button } from "../../../shared/ui/Button";
+import { Card } from "../../../shared/ui/Card";
+import { Input } from "../../../shared/ui/Input";
+import {
+  PROVIDER_LABELS,
+  type LlmProvider,
+} from "../model/providerSettings";
+import { useProviderSettingsStore } from "../model/providerSettingsStore";
+
+type AiProviderSettingsPanelProps = {
+  onClose: () => void;
+};
+
+export function AiProviderSettingsPanel({ onClose }: AiProviderSettingsPanelProps): JSX.Element {
+  const draftSettings = useProviderSettingsStore((state) => state.draftSettings);
+  const savedSettings = useProviderSettingsStore((state) => state.savedSettings);
+  const hasSavedCredentials = useProviderSettingsStore((state) => state.hasSavedCredentials);
+  const isDirty = useProviderSettingsStore((state) => state.isDirty);
+ succeeded in 51ms:
+import type { ProviderSettings } from "../model/providerSettings";
+
+export type ProviderCompletionInput = {
+  settings: ProviderSettings;
+  userPrompt: string;
+  systemPrompt?: string;
+};
+
+export async function requestProviderCompletion(input: ProviderCompletionInput): Promise<string> {
+  const model = input.settings.model.trim();
+  const apiKey = input.settings.apiKey.trim();
+
+  if (!model) {
+    throw new Error("AI model is required in settings.");
+  }
+
+  if (!apiKey) {
+    throw new Error("API key is required in settings.");
+  }
+
+
+thinking
+**Reviewing integration and tests**
+codex
+I confirmed T8 features are present in code; next I’m running the test suite to validate behavior and catch any regressions before deciding if any additional fixes are needed.
+exec
+/usr/bin/zsh -lc 'npm test -- --runInBand' in /home/jackson/openclaw/SpecComposer exited 1 in 51ms:
+
+> spec-composer@0.1.0 test
+> vitest run --passWithNoTests --runInBand
+
+file:///home/jackson/openclaw/SpecComposer/node_modules/vitest/dist/chunks/cac.CB_9Zo9Q.js:403
+          throw new CACError(`Unknown option \`${name.length > 1 ? `--${name}` : `-${name}`}\``);
+                ^
+
+CACError: Unknown option `--runInBand`
+    at Command.checkUnknownOptions (file:///home/jackson/openclaw/SpecComposer/node_modules/vitest/dist/chunks/cac.CB_9Zo9Q.js:403:17)
+    at CAC.runMatchedCommand (file:///home/jackson/openclaw/SpecComposer/node_modules/vitest/dist/chunks/cac.CB_9Zo9Q.js:603:13)
+    at CAC.parse (file:///home/jackson/openclaw/SpecComposer/node_modules/vitest/dist/chunks/cac.CB_9Zo9Q.js:544:12)
+    at file:///home/jackson/openclaw/SpecComposer/node_modules/vitest/dist/cli.js:8:13
+    at ModuleJob.run (node:internal/modules/esm/module_job:377:25)
+    at async onImport.tracePromise.__proto__ (node:internal/modules/esm/loader:671:26)
+    at async asyncRunEntryPointWithESMLoader (node:internal/modules/run_main:101:5)
+
+Node.js v25.1.0
+
+thinking
+**Rerunning tests**
+exec
+/usr/bin/zsh -lc 'npm test' in /home/jackson/openclaw/SpecComposer succeeded in 2.04s:
+
+ RUN  v2.1.9 /home/jackson/openclaw/SpecComposer
+
+ ✓ src/features/editor/model/documentModels.test.ts (17 tests) 16ms
+ ✓ src/features/editor/lib/markdownPreview.test.ts (3 tests) 4ms
+ ✓ src/features/editor/model/editorStore.test.ts (9 tests) 13ms
+ ✓ src/features/ai/model/providerSettingsStore.test.ts (3 tests) 5ms
+stderr | src/app/layout/AppShell.test.tsx > AppShell > opens AI settings panel and saves provider configuration
+⚠️ React Router Future Flag Warning: React Router will begin wrapping state updates in `React.startTransition` in v7. You can use the `v7_startTransition` future flag to opt-in early. For more information, see https://reactrouter.com/v6/upgrading/future#v7_starttransition.
+⚠️ React Router Future Flag Warning: Relative route resolution within Splat routes is changing in v7. You can use the `v7_relativeSplatPath` future flag to opt-in early. For more information, see https://reactrouter.com/v6/upgrading/future#v7_relativesplatpath.
+
+ ✓ src/app/layout/AppShell.test.tsx (1 test) 93ms
+ ✓ src/features/editor/components/MarkdownEditor.test.tsx (2 tests) 105ms
+ ✓ src/features/editor/pages/EditorHomePage.test.tsx (6 tests) 896ms
+   ✓ EditorHomePage AI between-block trigger > renders suggestion lifecycle with loading, copy-all, collapse, and dismiss controls 670ms
+
+ Test Files  7 passed (7)
+      Tests  41 passed (41)
+   Start at  20:35:24
+   Duration  1.80s (transform 245ms, setup 0ms, collect 656ms, tests 1.13s, environment 1.29s, prepare 440ms)
+
+thinking
+**Verifying existing implementation**
+codex
+Tests pass as-is. I’m doing one final build check to ensure the provider settings and client-side request path compile cleanly in production mode before marking T8 complete.
+exec
+/usr/bin/zsh -lc 'npm run build' in /home/jackson/openclaw/SpecComposer succeeded in 2.27s:
+vite v6.4.1 building for production...
+transforming...
+✓ 57 modules transformed.
+rendering chunks...
+computing gzip size...
+dist/index.html                   0.55 kB │ gzip:  0.34 kB
+dist/assets/index-BAwnD8yD.css   18.70 kB │ gzip:  4.32 kB
+dist/assets/index-S3XFznVF.js   265.25 kB │ gzip: 85.48 kB
+✓ built in 851ms
+
+thinking
+**Verifying clean git status**
+exec
+/usr/bin/zsh -lc 'git status --short' in /home/jackson/openclaw/SpecComposer succeeded in 51ms:
+ M .ralph/lock
+ M .ralph/tasks.json
+ M src/app/layout/AppShell.tsx
+ M src/features/editor/pages/EditorHomePage.tsx
+?? .ralph/logs/iteration-7-T8.log
+?? src/app/layout/AppShell.js
+?? src/app/layout/AppShell.test.js
+?? src/app/layout/AppShell.test.tsx
+?? src/app/router/AppRouter.js
+?? src/app/store/uiStore.js
+?? src/features/ai/
+?? src/features/editor/components/MarkdownEditor.js
+?? src/features/editor/components/MarkdownEditor.test.js
+?? src/features/editor/lib/markdownPreview.js
+?? src/features/editor/lib/markdownPreview.test.js
+?? src/features/editor/model/actionCatalog.js
+?? src/features/editor/model/documentModels.js
+?? src/features/editor/model/documentModels.test.js
+?? src/features/editor/model/editorStore.js
+?? src/features/editor/model/editorStore.test.js
+codex
+<promise>COMPLETE</promise>
+tokens used
+26,334
+

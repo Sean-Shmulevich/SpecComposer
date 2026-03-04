@@ -1,0 +1,303 @@
+import { create } from "zustand";
+import { appendBlock, completeSuggestion, createBlock, createDocument, createSuggestion, dismissSuggestion, duplicateBlockById, failSuggestion, insertBlockAt, moveBlockDownById, moveBlockToIndexById, moveBlockUpById, removeBlockById, setBlockCollapsed, setSuggestionCollapsed, updateBlockMarkdown, updateBlockTitle, } from "./documentModels";
+export function createInitialEditorDocument() {
+    return createDocument({
+        title: "Untitled Spec",
+        blocks: [createBlock({ order: 0, title: "Introduction" })],
+    });
+}
+export const useEditorStore = create((set) => ({
+    document: createInitialEditorDocument(),
+    lastError: undefined,
+    pendingActionTarget: undefined,
+    updateBlockTitle: (blockId, title) => {
+        set((state) => {
+            try {
+                return {
+                    document: updateDocumentBlock(state.document, blockId, (block) => updateBlockTitle(block, title)),
+                    lastError: undefined,
+                };
+            }
+            catch (error) {
+                return { lastError: toErrorMessage(error) };
+            }
+        });
+    },
+    updateBlockMarkdown: (blockId, markdown) => {
+        set((state) => {
+            try {
+                return {
+                    document: updateDocumentBlock(state.document, blockId, (block) => updateBlockMarkdown(block, markdown)),
+                    lastError: undefined,
+                };
+            }
+            catch (error) {
+                return { lastError: toErrorMessage(error) };
+            }
+        });
+    },
+    addBlock: (afterBlockId) => {
+        set((state) => {
+            try {
+                const nextBlocks = afterBlockId ? insertBlockAfter(state.document.blocks, afterBlockId) : appendBlock(state.document.blocks);
+                return {
+                    document: withUpdatedBlocks(state.document, nextBlocks),
+                    lastError: undefined,
+                };
+            }
+            catch (error) {
+                return { lastError: toErrorMessage(error) };
+            }
+        });
+    },
+    deleteBlock: (blockId) => {
+        set((state) => {
+            try {
+                const nextBlocks = removeBlockById(state.document.blocks, blockId);
+                const nextSuggestions = state.document.suggestions.filter((suggestion) => suggestion.sourceBlockId !== blockId);
+                return {
+                    document: withUpdatedDocumentContent(state.document, nextBlocks, nextSuggestions),
+                    lastError: undefined,
+                };
+            }
+            catch (error) {
+                return { lastError: toErrorMessage(error) };
+            }
+        });
+    },
+    duplicateBlock: (blockId) => {
+        set((state) => {
+            try {
+                return {
+                    document: withUpdatedBlocks(state.document, duplicateBlockById(state.document.blocks, blockId)),
+                    lastError: undefined,
+                };
+            }
+            catch (error) {
+                return { lastError: toErrorMessage(error) };
+            }
+        });
+    },
+    moveBlockUp: (blockId) => {
+        set((state) => {
+            try {
+                return {
+                    document: withUpdatedBlocks(state.document, moveBlockUpById(state.document.blocks, blockId)),
+                    lastError: undefined,
+                };
+            }
+            catch (error) {
+                return { lastError: toErrorMessage(error) };
+            }
+        });
+    },
+    moveBlockDown: (blockId) => {
+        set((state) => {
+            try {
+                return {
+                    document: withUpdatedBlocks(state.document, moveBlockDownById(state.document.blocks, blockId)),
+                    lastError: undefined,
+                };
+            }
+            catch (error) {
+                return { lastError: toErrorMessage(error) };
+            }
+        });
+    },
+    moveBlockToIndex: (blockId, nextIndex) => {
+        set((state) => {
+            try {
+                return {
+                    document: withUpdatedBlocks(state.document, moveBlockToIndexById(state.document.blocks, blockId, nextIndex)),
+                    lastError: undefined,
+                };
+            }
+            catch (error) {
+                return { lastError: toErrorMessage(error) };
+            }
+        });
+    },
+    setBlockCollapsed: (blockId, isCollapsed) => {
+        set((state) => {
+            try {
+                return {
+                    document: updateDocumentBlock(state.document, blockId, (block) => setBlockCollapsed(block, isCollapsed)),
+                    lastError: undefined,
+                };
+            }
+            catch (error) {
+                return { lastError: toErrorMessage(error) };
+            }
+        });
+    },
+    createSuggestionRun: (target) => {
+        let createdSuggestionId;
+        set((state) => {
+            try {
+                assertBlockExists(state.document, target.blockId);
+                const sourceBlock = getBlockById(state.document, target.blockId);
+                const suggestion = createSuggestion({
+                    sourceBlock,
+                    actionId: target.actionId,
+                    scope: target.scope,
+                });
+                createdSuggestionId = suggestion.id;
+                return {
+                    document: withUpdatedSuggestions(state.document, [...state.document.suggestions, suggestion]),
+                    pendingActionTarget: target,
+                    lastError: undefined,
+                };
+            }
+            catch (error) {
+                return { lastError: toErrorMessage(error) };
+            }
+        });
+        return createdSuggestionId;
+    },
+    completeSuggestionRun: (suggestionId, outputMarkdown) => {
+        set((state) => {
+            try {
+                return {
+                    document: updateDocumentSuggestion(state.document, suggestionId, (suggestion) => completeSuggestion(suggestion, outputMarkdown)),
+                    lastError: undefined,
+                };
+            }
+            catch (error) {
+                return { lastError: toErrorMessage(error) };
+            }
+        });
+    },
+    failSuggestionRun: (suggestionId, errorMessage) => {
+        set((state) => {
+            try {
+                return {
+                    document: updateDocumentSuggestion(state.document, suggestionId, (suggestion) => failSuggestion(suggestion, errorMessage)),
+                    lastError: undefined,
+                };
+            }
+            catch (error) {
+                return { lastError: toErrorMessage(error) };
+            }
+        });
+    },
+    setSuggestionPanelCollapsed: (suggestionId, isCollapsed) => {
+        set((state) => {
+            try {
+                return {
+                    document: updateDocumentSuggestion(state.document, suggestionId, (suggestion) => setSuggestionCollapsed(suggestion, isCollapsed)),
+                    lastError: undefined,
+                };
+            }
+            catch (error) {
+                return { lastError: toErrorMessage(error) };
+            }
+        });
+    },
+    dismissSuggestionRun: (suggestionId) => {
+        set((state) => {
+            try {
+                return {
+                    document: updateDocumentSuggestion(state.document, suggestionId, dismissSuggestion),
+                    lastError: undefined,
+                };
+            }
+            catch (error) {
+                return { lastError: toErrorMessage(error) };
+            }
+        });
+    },
+    queueActionTarget: (target) => {
+        set((state) => {
+            try {
+                assertBlockExists(state.document, target.blockId);
+                return {
+                    pendingActionTarget: target,
+                    lastError: undefined,
+                };
+            }
+            catch (error) {
+                return { lastError: toErrorMessage(error) };
+            }
+        });
+    },
+    clearPendingActionTarget: () => {
+        set({ pendingActionTarget: undefined });
+    },
+    clearError: () => {
+        set({ lastError: undefined });
+    },
+}));
+function updateDocumentBlock(document, blockId, updater) {
+    const blockIndex = document.blocks.findIndex((block) => block.id === blockId);
+    if (blockIndex < 0) {
+        throw new Error(`Block not found: ${blockId}`);
+    }
+    const nextBlocks = [...document.blocks];
+    const sourceBlock = nextBlocks[blockIndex];
+    if (!sourceBlock) {
+        throw new Error(`Block not found: ${blockId}`);
+    }
+    nextBlocks[blockIndex] = updater(sourceBlock);
+    return withUpdatedBlocks(document, nextBlocks);
+}
+function insertBlockAfter(blocks, blockId) {
+    const sourceBlock = blocks.find((block) => block.id === blockId);
+    if (!sourceBlock) {
+        throw new Error(`Block not found: ${blockId}`);
+    }
+    return insertBlockAt(blocks, sourceBlock.order + 1);
+}
+function getBlockById(document, blockId) {
+    const targetBlock = document.blocks.find((block) => block.id === blockId);
+    if (!targetBlock) {
+        throw new Error(`Block not found: ${blockId}`);
+    }
+    return targetBlock;
+}
+function updateDocumentSuggestion(document, suggestionId, updater) {
+    const suggestionIndex = document.suggestions.findIndex((suggestion) => suggestion.id === suggestionId);
+    if (suggestionIndex < 0) {
+        throw new Error(`Suggestion not found: ${suggestionId}`);
+    }
+    const nextSuggestions = [...document.suggestions];
+    const sourceSuggestion = nextSuggestions[suggestionIndex];
+    if (!sourceSuggestion) {
+        throw new Error(`Suggestion not found: ${suggestionId}`);
+    }
+    nextSuggestions[suggestionIndex] = updater(sourceSuggestion);
+    return withUpdatedSuggestions(document, nextSuggestions);
+}
+function assertBlockExists(document, blockId) {
+    const hasTargetBlock = document.blocks.some((block) => block.id === blockId);
+    if (!hasTargetBlock) {
+        throw new Error(`Block not found: ${blockId}`);
+    }
+}
+function withUpdatedBlocks(document, blocks) {
+    return {
+        ...document,
+        blocks,
+        updatedAt: new Date().toISOString(),
+    };
+}
+function withUpdatedSuggestions(document, suggestions) {
+    return {
+        ...document,
+        suggestions,
+        updatedAt: new Date().toISOString(),
+    };
+}
+function withUpdatedDocumentContent(document, blocks, suggestions) {
+    return {
+        ...document,
+        blocks,
+        suggestions,
+        updatedAt: new Date().toISOString(),
+    };
+}
+function toErrorMessage(error) {
+    if (error instanceof Error) {
+        return error.message;
+    }
+    return "Unexpected editor error.";
+}
