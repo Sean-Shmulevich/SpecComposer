@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import {
   completeSuggestion,
+  createAction,
   createBlock,
   createDocument,
   createSuggestion,
@@ -9,6 +10,7 @@ import {
   failSuggestion,
   reindexBlocks,
   setBlockCollapsed,
+  setSuggestionCollapsed,
 } from "./documentModels";
 
 describe("documentModels", () => {
@@ -61,6 +63,7 @@ describe("documentModels", () => {
     block.markdown = "Mutated content";
 
     expect(suggestion.status).toBe("loading");
+    expect(suggestion.isCollapsed).toBe(false);
     expect(suggestion.sourceBlockSnapshot.markdown).toBe("Original");
   });
 
@@ -115,6 +118,44 @@ describe("documentModels", () => {
 
     const uncollapsedBlock = setBlockCollapsed(collapsedBlock, false);
     expect(uncollapsedBlock.isCollapsed).toBe(false);
+  });
+
+  it("sets suggestion collapsed state", () => {
+    const block = createBlock({ order: 0 });
+    const suggestion = createSuggestion({
+      sourceBlock: block,
+      actionId: "gap-hunter",
+      scope: "block",
+    });
+
+    const collapsed = setSuggestionCollapsed(suggestion, true);
+    expect(collapsed.isCollapsed).toBe(true);
+
+    const dismissed = dismissSuggestion(collapsed);
+    expect(() => setSuggestionCollapsed(dismissed, false)).toThrow(/Cannot collapse a dismissed suggestion/);
+  });
+
+  it("creates and validates actions", () => {
+    const action = createAction({
+      name: "Gap Hunter",
+      type: "predefined",
+      scope: "block",
+      description: "Find gaps",
+    });
+
+    expect(action.id.startsWith("action_")).toBe(true);
+    expect(action.name).toBe("Gap Hunter");
+    expect(action.description).toBe("Find gaps");
+  });
+
+  it("requires prompt templates for custom actions", () => {
+    expect(() =>
+      createAction({
+        name: "Custom",
+        type: "custom",
+        scope: "document",
+      }),
+    ).toThrow(/prompt template/);
   });
 
   it("rejects invalid suggestion scope", () => {

@@ -41,6 +41,7 @@ export interface SuggestionOutputModel {
   actionId: string;
   scope: ActionScope;
   status: SuggestionStatus;
+  isCollapsed: boolean;
   outputMarkdown: string;
   errorMessage?: string;
   createdAt: string;
@@ -71,6 +72,21 @@ export type CreateSuggestionInput = {
   sourceBlock: BlockModel;
   actionId: string;
   scope: ActionScope;
+};
+
+export type CreateBlockDraftInput = {
+  title?: string;
+  markdown?: string;
+  isCollapsed?: boolean;
+};
+
+export type CreateActionInput = {
+  id?: string;
+  name: string;
+  type: ActionType;
+  scope: ActionScope;
+  description?: string;
+  promptTemplate?: string;
 };
 
 export function createDocument(input?: Partial<Pick<DocumentModel, "id" | "title" | "blocks" | "suggestions" | "customActions">>): DocumentModel {
@@ -107,6 +123,129 @@ export function reindexBlocks(blocks: BlockModel[]): BlockModel[] {
     .map((block, index) => ({ ...block, order: index }));
 }
 
+export function updateBlockTitle(block: BlockModel, title: string): BlockModel {
+  return {
+    ...block,
+    title: title.trim() || "Untitled Block",
+  };
+}
+
+export function updateBlockMarkdown(block: BlockModel, markdown: string): BlockModel {
+  return {
+    ...block,
+    markdown,
+  };
+}
+
+export function appendBlock(blocks: BlockModel[], draft?: CreateBlockDraftInput): BlockModel[] {
+  const newBlock = createBlock({
+    order: blocks.length,
+    title: draft?.title,
+    markdown: draft?.markdown,
+    isCollapsed: draft?.isCollapsed,
+  });
+
+  return [...reindexBlocks(blocks), newBlock];
+}
+
+export function insertBlockAt(blocks: BlockModel[], index: number, draft?: CreateBlockDraftInput): BlockModel[] {
+  assertInsertIndex(index, blocks.length);
+
+  const reindexedBlocks = reindexBlocks(blocks);
+
+  const nextBlocks = [...reindexedBlocks];
+
+  nextBlocks.splice(
+    index,
+    0,
+    createBlock({
+      order: index,
+      title: draft?.title,
+      markdown: draft?.markdown,
+      isCollapsed: draft?.isCollapsed,
+    }),
+  );
+
+  return reindexBlocks(nextBlocks);
+}
+
+export function removeBlockById(blocks: BlockModel[], blockId: string): BlockModel[] {
+  assertAtLeastTwoBlocks(blocks.length);
+
+  const nextBlocks = blocks.filter((block) => block.id !== blockId);
+
+  if (nextBlocks.length === blocks.length) {
+    throw new Error(`Block not found: ${blockId}`);
+  }
+
+  return reindexBlocks(nextBlocks);
+}
+
+export function duplicateBlockById(blocks: BlockModel[], blockId: string): BlockModel[] {
+  const sourceBlock = blocks.find((block) => block.id === blockId);
+
+  if (!sourceBlock) {
+    throw new Error(`Block not found: ${blockId}`);
+  }
+
+  return insertBlockAt(blocks, sourceBlock.order + 1, {
+    title: sourceBlock.title,
+    markdown: sourceBlock.markdown,
+    isCollapsed: sourceBlock.isCollapsed,
+  });
+}
+
+export function moveBlockUpById(blocks: BlockModel[], blockId: string): BlockModel[] {
+  const sourceBlock = blocks.find((block) => block.id === blockId);
+
+  if (!sourceBlock) {
+    throw new Error(`Block not found: ${blockId}`);
+  }
+
+  if (sourceBlock.order === 0) {
+    return reindexBlocks(blocks);
+  }
+
+  return moveBlockToIndex(blocks, blockId, sourceBlock.order - 1);
+}
+
+export function moveBlockDownById(blocks: BlockModel[], blockId: string): BlockModel[] {
+  const sourceBlock = blocks.find((block) => block.id === blockId);
+
+  if (!sourceBlock) {
+    throw new Error(`Block not found: ${blockId}`);
+  }
+
+  const maxOrder = blocks.length - 1;
+
+  if (sourceBlock.order === maxOrder) {
+    return reindexBlocks(blocks);
+  }
+
+  return moveBlockToIndex(blocks, blockId, sourceBlock.order + 1);
+}
+
+function moveBlockToIndex(blocks: BlockModel[], blockId: string, nextIndex: number): BlockModel[] {
+  assertInsertIndex(nextIndex, blocks.length - 1);
+
+  const reindexedBlocks = reindexBlocks(blocks);
+  const sourceIndex = reindexedBlocks.findIndex((block) => block.id === blockId);
+
+  if (sourceIndex < 0) {
+    throw new Error(`Block not found: ${blockId}`);
+  }
+
+  const [sourceBlock] = reindexedBlocks.splice(sourceIndex, 1);
+
+  if (!sourceBlock) {
+    throw new Error(`Block not found: ${blockId}`);
+  }
+
+  reindexedBlocks.splice(nextIndex, 0, sourceBlock);
+
+  return reindexBlocks(reindexedBlocks);
+}
+
 export function setBlockCollapsed(block: BlockModel, isCollapsed: boolean): BlockModel {
   return {
     ...block,
@@ -114,8 +253,29 @@ export function setBlockCollapsed(block: BlockModel, isCollapsed: boolean): Bloc
   };
 }
 
+export function createAction(input: CreateActionInput): ActionModel {
+  assertActionType(input.type);
+  assertScope(input.scope);
+  assertNonEmpty(input.name, "Action name");
+
+  const promptTemplate = input.promptTemplate?.trim();
+  if (input.type === "custom" && !promptTemplate) {
+    throw new Error("Custom actions require a non-empty prompt template.");
+  }
+
+  return {
+    id: input.id ?? createId("action"),
+    name: input.name.trim(),
+    type: input.type,
+    scope: input.scope,
+    description: input.description?.trim() || undefined,
+    promptTemplate,
+  };
+}
+
 export function createSuggestion(input: CreateSuggestionInput): SuggestionOutputModel {
   assertScope(input.scope);
+  assertNonEmpty(input.actionId, "Action id");
 
   const now = toIsoNow();
 
@@ -126,6 +286,7 @@ export function createSuggestion(input: CreateSuggestionInput): SuggestionOutput
     actionId: input.actionId,
     scope: input.scope,
     status: "loading",
+    isCollapsed: false,
     outputMarkdown: "",
     createdAt: now,
     updatedAt: now,
@@ -168,6 +329,18 @@ export function dismissSuggestion(suggestion: SuggestionOutputModel): Suggestion
   };
 }
 
+export function setSuggestionCollapsed(suggestion: SuggestionOutputModel, isCollapsed: boolean): SuggestionOutputModel {
+  if (suggestion.status === "dismissed") {
+    throw new Error("Cannot collapse a dismissed suggestion.");
+  }
+
+  return {
+    ...suggestion,
+    isCollapsed,
+    updatedAt: toIsoNow(),
+  };
+}
+
 function snapshotBlock(block: BlockModel): BlockSnapshot {
   return {
     id: block.id,
@@ -183,9 +356,33 @@ function assertScope(scope: string): asserts scope is ActionScope {
   }
 }
 
+function assertActionType(type: string): asserts type is ActionType {
+  if (!ACTION_TYPES.includes(type as ActionType)) {
+    throw new Error(`Invalid action type: ${type}`);
+  }
+}
+
 function assertOrder(order: number): void {
   if (!Number.isInteger(order) || order < 0) {
     throw new Error(`Block order must be a non-negative integer. Received: ${order}`);
+  }
+}
+
+function assertInsertIndex(index: number, maxLength: number): void {
+  if (!Number.isInteger(index) || index < 0 || index > maxLength) {
+    throw new Error(`Block index must be between 0 and ${maxLength}. Received: ${index}`);
+  }
+}
+
+function assertAtLeastTwoBlocks(blockCount: number): void {
+  if (blockCount <= 1) {
+    throw new Error("Cannot remove the final block.");
+  }
+}
+
+function assertNonEmpty(value: string, fieldName: string): void {
+  if (!value.trim()) {
+    throw new Error(`${fieldName} must be non-empty.`);
   }
 }
 
