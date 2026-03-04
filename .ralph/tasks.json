@@ -1,0 +1,132 @@
+{
+  "version": 1,
+  "prd_path": "/home/jackson/openclaw/SpecComposer/PRD.md",
+  "created_at": "2026-03-04T17:44:24.438490380Z",
+  "updated_at": "2026-03-04T17:49:03.128238840Z",
+  "tasks": [
+    {
+      "id": "T1",
+      "title": "Initialize React TypeScript app foundation",
+      "description": "Set up the frontend project with React, TypeScript, Tailwind CSS, and a lightweight state library. Establish basic app layout, routing shell, and shared UI primitives.",
+      "priority": 1,
+      "status": "complete",
+      "depends_on": [],
+      "completed_at": "2026-03-04T17:49:03.128238526Z"
+    },
+    {
+      "id": "T2",
+      "title": "Define document block and action models",
+      "description": "Create core data structures for documents, blocks, AI actions, and suggestion outputs. Include fields needed for scope, ordering, collapse state, and non-destructive suggestions.",
+      "priority": 2,
+      "status": "pending",
+      "depends_on": [
+        "T1"
+      ]
+    },
+    {
+      "id": "T3",
+      "title": "Build block list editing workflow",
+      "description": "Implement vertical block rendering with editable titles and block body containers. Add block creation, deletion, duplication, and ordering controls at the UI and state levels.",
+      "priority": 3,
+      "status": "pending",
+      "depends_on": [
+        "T2"
+      ]
+    },
+    {
+      "id": "T4",
+      "title": "Integrate Markdown editor with preview toggle",
+      "description": "Embed a Markdown editor for each block with live edit/preview mode switching. Support freeform Markdown content including lists and tables.",
+      "priority": 4,
+      "status": "pending",
+      "depends_on": [
+        "T3"
+      ]
+    },
+    {
+      "id": "T5",
+      "title": "Add block collapse and drag reorder",
+      "description": "Allow blocks to collapse to title-only view for overview mode and support drag-and-drop reordering. Persist updated ordering and collapse state in document state.",
+      "priority": 5,
+      "status": "pending",
+      "depends_on": [
+        "T3",
+        "T4"
+      ]
+    },
+    {
+      "id": "T6",
+      "title": "Implement between-block AI action trigger UX",
+      "description": "Add hover-revealed `+ AI` controls between blocks and an action dropdown menu. Distinguish document-scoped actions visually and wire target block selection.",
+      "priority": 6,
+      "status": "pending",
+      "depends_on": [
+        "T5"
+      ]
+    },
+    {
+      "id": "T7",
+      "title": "Build suggestion panel and output lifecycle",
+      "description": "Render collapsible suggestion panels below source blocks with loading, copy-all, and dismiss controls. Ensure outputs are never auto-applied and multiple outputs can coexist.",
+      "priority": 7,
+      "status": "pending",
+      "depends_on": [
+        "T6"
+      ]
+    },
+    {
+      "id": "T8",
+      "title": "Implement BYO API key provider settings",
+      "description": "Create settings UI for user-managed provider and API key configuration and store them locally. Support client-side calls to selected LLM provider endpoints.",
+      "priority": 8,
+      "status": "pending",
+      "depends_on": [
+        "T1"
+      ]
+    },
+    {
+      "id": "T9",
+      "title": "Wire AI execution and scope-aware prompting",
+      "description": "Implement prompt construction and API dispatch for block-scoped and document-scoped runs. Pass either block content or full document context based on explicit scope selection.",
+      "priority": 9,
+      "status": "pending",
+      "depends_on": [
+        "T7",
+        "T8"
+      ]
+    },
+    {
+      "id": "T10",
+      "title": "Ship predefined V1 AI action catalog",
+      "description": "Implement built-in actions: Gap Hunter, Ambiguity Destroyer, Consistency Check, Scenario Expander, Stakeholder Review, and Spell & Style Correction. Include persona selection for Stakeholder Review and enforce each action’s allowed scope.",
+      "priority": 10,
+      "status": "pending",
+      "depends_on": [
+        "T9"
+      ]
+    },
+    {
+      "id": "T11",
+      "title": "Add local document storage and autosave",
+      "description": "Persist documents in LocalStorage or IndexedDB with autosave on every edit. Provide a document list/sidebar for creating and switching among multiple specs.",
+      "priority": 11,
+      "status": "pending",
+      "depends_on": [
+        "T2",
+        "T5"
+      ]
+    },
+    {
+      "id": "T12",
+      "title": "Implement clean Markdown export pipeline",
+      "description": "Serialize blocks to plain Markdown and remove all AI metadata and suggestion panels from export output. Ensure exported files are portable and render correctly in standard Markdown tools.",
+      "priority": 12,
+      "status": "pending",
+      "depends_on": [
+        "T4",
+        "T10",
+        "T11"
+      ]
+    }
+  ]
+}
