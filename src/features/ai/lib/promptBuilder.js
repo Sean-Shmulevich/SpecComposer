@@ -1,28 +1,69 @@
 export function buildActionPrompt(input) {
     const sourceTitle = input.suggestion.sourceBlockSnapshot.title || `Block ${input.suggestion.sourceBlockSnapshot.order + 1}`;
     const sourceContent = input.suggestion.sourceBlockSnapshot.markdown.trim() || "(no block content)";
+    const documentContent = formatDocumentContext(input.blocks);
     const description = input.action.description?.trim() || "Review and improve this requirements content.";
-    const documentContext = input.suggestion.scope === "document"
-        ? formatDocumentContext(input.blocks)
-        : "Document context is disabled for this run. Use only the source block.";
-    const userPrompt = [
-        `Action: ${input.action.name}`,
+    const userPrompt = input.action.type === "custom" && input.action.promptTemplate
+        ? buildCustomPrompt(input.action, sourceTitle, sourceContent, documentContent, input.suggestion.scope)
+        : buildPredefinedPrompt(input.action, sourceTitle, sourceContent, documentContent, description, input.suggestion.scope);
+    return {
+        systemPrompt: "You are an expert product requirements editor. Provide practical, specific markdown suggestions.",
+        userPrompt,
+    };
+}
+function buildCustomPrompt(action, sourceTitle, sourceContent, documentContent, scope) {
+    const template = action.promptTemplate?.trim() || "{{block_content}}";
+    const templateContext = {
+        block_content: sourceContent,
+        document_content: scope === "document" ? documentContent : "(document context unavailable in block scope)",
+    };
+    const renderedPrompt = renderPromptTemplate(template, templateContext);
+    return [
+        `Action: ${action.name}`,
+        `Scope: ${scope}`,
+        `Source block title: ${sourceTitle}`,
+        "",
+        renderedPrompt,
+        "",
+        "Return concise markdown suggestions only. Do not include XML, JSON, or code fences unless required by the content.",
+    ].join("\n");
+}
+function buildPredefinedPrompt(action, sourceTitle, sourceContent, documentContent, description, scope) {
+    if (scope === "document") {
+        return [
+            `Action: ${action.name}`,
+            `Action guidance: ${description}`,
+            "Scope: document",
+            "",
+            `Source block title: ${sourceTitle}`,
+            "Source block markdown:",
+            sourceContent,
+            "",
+            "Document blocks:",
+            documentContent,
+            "",
+            "Use document context for cross-block references and conflict detection.",
+            "Return concise markdown suggestions only. Do not include XML, JSON, or code fences unless required by the content.",
+        ].join("\n");
+    }
+    return [
+        `Action: ${action.name}`,
         `Action guidance: ${description}`,
-        `Scope: ${input.suggestion.scope === "document" ? "document" : "block"}`,
+        "Scope: block",
         "",
         `Source block title: ${sourceTitle}`,
         "Source block markdown:",
         sourceContent,
         "",
-        "Document blocks:",
-        documentContext,
-        "",
+        "Use only the source block. Do not assume document context.",
         "Return concise markdown suggestions only. Do not include XML, JSON, or code fences unless required by the content.",
     ].join("\n");
-    return {
-        systemPrompt: "You are an expert product requirements editor. Provide practical, specific markdown suggestions.",
-        userPrompt,
-    };
+}
+function renderPromptTemplate(template, context) {
+    return template.replace(/\{\{\s*([a-z_]+)\s*\}\}/gi, (match, key) => {
+        const normalizedKey = String(key).toLowerCase();
+        return context[normalizedKey] ?? match;
+    });
 }
 function formatDocumentContext(blocks) {
     if (blocks.length === 0) {

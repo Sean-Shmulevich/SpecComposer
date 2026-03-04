@@ -76,3 +76,9 @@ All tests are passing.
 **Task T8 complete** — Implement BYO API key provider settings
 
 (iteration 1)
+
+## 2026-03-04 18:41:17 UTC
+
+**Task T9 complete** — Wire AI execution and scope-aware prompting
+
+(iteration 2)

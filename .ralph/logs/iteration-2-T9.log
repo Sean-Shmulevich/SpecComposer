@@ -1,0 +1,1652 @@
+=== EXIT CODE: Some(0) ===
+
+=== STDOUT ===
+Implemented T9 end-to-end: AI execution now uses explicit run scope selection and scope-aware prompt construction.
+
+### What changed
+- Added explicit scope selector (`Block` / `Document`) in the between-block AI menu, and wired selected scope into `createSuggestionRun` instead of always using action default scope.
+- Updated prompt building to enforce scope-aware context:
+  - `block` runs only include source block context.
+  - `document` runs include full document context.
+- Added custom prompt-template rendering support for `{{block_content}}` and `{{document_content}}` with scope-safe substitution.
+- Kept provider dispatch path wired through existing OpenAI/Anthropic client execution.
+
+### Files updated
+- [promptBuilder.ts](/home/jackson/openclaw/SpecComposer/src/features/ai/lib/promptBuilder.ts)
+- [promptBuilder.js](/home/jackson/openclaw/SpecComposer/src/features/ai/lib/promptBuilder.js)
+- [EditorHomePage.tsx](/home/jackson/openclaw/SpecComposer/src/features/editor/pages/EditorHomePage.tsx)
+- [EditorHomePage.js](/home/jackson/openclaw/SpecComposer/src/features/editor/pages/EditorHomePage.js)
+- [EditorHomePage.test.tsx](/home/jackson/openclaw/SpecComposer/src/features/editor/pages/EditorHomePage.test.tsx)
+- [EditorHomePage.test.js](/home/jackson/openclaw/SpecComposer/src/features/editor/pages/EditorHomePage.test.js)
+- [promptBuilder.test.ts](/home/jackson/openclaw/SpecComposer/src/features/ai/lib/promptBuilder.test.ts)
+
+### Validation run
+- `npm test` ✅ (87 passed)
+- `npm run typecheck` ✅
+
+<promise>COMPLETE</promise>
+
+
+=== STDERR ===
+Reading prompt from stdin...
+OpenAI Codex v0.98.0 (research preview)
+--------
+workdir: /home/jackson/openclaw/SpecComposer
+model: gpt-5.3-codex
+provider: openai
+approval: never
+sandbox: workspace-write [workdir, /tmp, $TMPDIR]
+reasoning effort: medium
+reasoning summaries: auto
+session id: 019cba22-6e5f-7350-b1df-ab096fcb853c
+--------
+user
+You are an expert software engineer. Your mission is to implement a specific task from a PRD inside the current repository.
+
+## Current Task
+
+**Task ID**: T9
+**Title**: Wire AI execution and scope-aware prompting
+**Description**: Implement prompt construction and API dispatch for block-scoped and document-scoped runs. Pass either block content or full document context based on explicit scope selection.
+
+## All Tasks (for context)
+
+- [T1/complete] ✅ — Initialize React TypeScript app foundation (deps: —)
+- [T2/complete] ✅ — Define document block and action models (deps: T1)
+- [T3/complete] ✅ — Build block list editing workflow (deps: T2)
+- [T4/complete] ✅ — Integrate Markdown editor with preview toggle (deps: T3)
+- [T5/complete] ✅ — Add block collapse and drag reorder (deps: T3, T4)
+- [T6/complete] ✅ — Implement between-block AI action trigger UX (deps: T5)
+- [T7/complete] ✅ — Build suggestion panel and output lifecycle (deps: T6)
+- [T8/complete] ✅ — Implement BYO API key provider settings (deps: T1)
+- [T9/pending] ⏳ — Wire AI execution and scope-aware prompting (deps: T7, T8)
+- [T10/pending] ⏳ — Ship predefined V1 AI action catalog (deps: T9)
+- [T11/pending] ⏳ — Add local document storage and autosave (deps: T2, T5)
+- [T12/pending] ⏳ — Implement clean Markdown export pipeline (deps: T4, T10, T11)
+
+
+## PRD
+
+# SpecComposer — Product Requirements Document
+
+**Version:** 0.1 (Draft)
+**Status:** In Progress
+**Last Updated:** 2026-02-27
+
+---
+
+## 1. Overview
+
+### 1.1 Problem Statement
+
+Writing business specifications and functional requirements is hard. The process is non-linear, inconsistent, and prone to gaps. Existing tools either treat the document as one flat blob of text (Google Docs, Notion) or require heavy tooling overhead (Jira, Confluence). There is no tool that treats a spec document as a set of **discrete, refineable units** that an AI can act on intelligently.
+
+### 1.2 Vision
+
+SpecComposer is an AI-assisted Markdown editor modeled after Jupyter Notebooks — but for structured prose. Each "block" is a self-contained section of a requirements document. Between blocks, users can invoke AI actions to expand, critique, clean up, or validate the content above. The AI is a collaborator, not an autocomplete.
+
+### 1.3 Target Audience
+
+- Software product managers writing functional/non-functional requirements
+- Technical leads translating business needs into structured specs
+- Founders and small teams drafting MVPs without a formal PM structure
+- Technical writers maintaining living specification documents
+
+---
+
+## 2. Core Concepts
+
+### 2.1 The Block
+
+A **Block** is the fundamental unit of SpecComposer. It maps roughly to a section of a Markdown document — a heading followed by its associated content (paragraphs, bullet lists, numbered lists, etc.).
+
+**Key properties:**
+- Has a **title** (typically a Markdown `##` or `###` heading)
+- Contains **freeform Markdown** content: prose, bullet lists, numbered lists, tables
+- Is **independently addressable** by AI actions
+- Has no schema — content type is inferred by the AI at action time
+- Is **portable**: blocks can be pasted in from external Markdown or started fresh
+
+**What a block is NOT:**
+- A code cell (no execution)
+- A database row (no enforced schema)
+- A form (no fixed fields)
+
+### 2.2 The AI Action
+
+An **AI Action** is an operation the user invokes between or on a block. Actions produce output that appears **below the block** as a suggestion panel. The user reviews the output and manually merges what they want into the block.
+
+**Action scope:**
+- **Block-scoped:** AI only sees the content of the target block
+- **Document-scoped:** AI sees all blocks in the current file as context
+
+**Action output behavior:**
+- Output appears in a collapsible suggestion panel beneath the block
+- Output is **never auto-applied** — user must explicitly copy/merge content into the block
+- Output panel can be dismissed without affecting the block
+- Multiple action outputs can coexist below a block simultaneously
+
+### 2.3 The Document
+
+A SpecComposer document is a sequence of blocks. It maps 1:1 to a standard Markdown file on export.
+
+**Export behavior:**
+- All AI action outputs and suggestion panels are stripped
+- Block titles and content are serialized as plain Markdown
+- The output is a clean, portable `.md` file
+
+---
+
+## 3. Features
+
+### 3.1 Block Editor
+
+- Blocks are rendered in a vertical list, top to bottom
+- Each block has:
+  - An editable title field
+  - A Markdown editor body (with live preview toggle)
+  - An AI action toolbar that appears between blocks
+- Blocks can be reordered via drag-and-drop
+- Blocks can be added, deleted, duplicated
+- Blocks can be collapsed to title-only view for document overview
+
+### 3.2 Predefined AI Actions (V1 Set)
+
+These are the core built-in actions. All are available in block scope by default; document scope is an explicit opt-in toggle per action.
+
+#### `Gap Hunter`
+- **What it does:** Identifies missing edge cases, unstated assumptions, and uncovered scenarios in a block
+- **Best for:** Functional requirement lists
+- **Example output:** "This block defines the happy path for user login but does not address: rate limiting, account lockout, SSO/OAuth flows, or session expiry behavior."
+- **Scope:** Block (with optional Document toggle to cross-reference other blocks)
+
+#### `Ambiguity Destroyer`
+- **What it does:** Finds vague or unmeasurable language and suggests concrete, specific alternatives
+- **Best for:** Non-functional requirements ("the system should be fast")
+- **Example output:** "'Fast' is undefined. Consider: p95 API response time < 200ms, page LCP < 2.5s (Core Web Vitals), or support 5,000 concurrent users at peak load."
+- **Scope:** Block
+
+#### `Consistency Check`
+- **What it does:** Reviews the current block for internal contradictions or conflicting statements
+- **Best for:** Any requirements block after a round of editing
+- **Example output:** "Requirement 3 states the system must support offline mode. Requirement 7 states all data must sync in real-time. These conflict — clarify when real-time sync is required vs. when offline is acceptable."
+- **Scope:** Block or Document
+
+#### `Scenario Expander`
+- **What it does:** Takes a list of features or requirements and generates corresponding user stories or Gherkin-style acceptance criteria
+- **Best for:** Feature blocks that need test coverage framing
+- **Example output:** Given/When/Then scenarios for each listed requirement
+- **Scope:** Block
+
+#### `Stakeholder Review`
+- **What it does:** Critiques the document from a specified stakeholder perspective
+- **Personas available:** Developer, Product Manager, Security Engineer, UX Designer, Legal/Compliance
+- **Best for:** Document-level sanity check before sharing externally
+- **Example output:** "From a Security Engineer's perspective: there is no mention of authentication token expiry, data encryption at rest, or GDPR compliance requirements."
+- **Scope:** Document only
+
+#### `Spell & Style Correction`
+- **What it does:** Grammar, spelling, and professional tone cleanup. No structural changes.
+- **Scope:** Block
+
+### 3.3 User-Defined Actions
+
+Users can define custom AI actions stored at the application level (global) or per-document (local, saved in document frontmatter).
+
+**Each custom action defines:**
+- A **name** (displayed in the action menu)
+- A **prompt template** (supports `{{block_content}}` and `{{document_content}}` variables)
+- A **scope** (block or document)
+- An optional **description**
+
+**Example custom action:**
+```
+Name: "Check Against Stripe API Constraints"
+Prompt: "Review the following requirements block and identify any constraints or limitations imposed by the Stripe API that might affect implementation:\n\n{{block_content}}"
+Scope: Block
+```
+
+### 3.4 Document Management
+
+- Documents are stored as `.md` files locally (browser LocalStorage for V1, file system for V2)
+- Document list/sidebar for navigating multiple specs
+- Autosave on every edit
+- Export to clean Markdown (all AI metadata stripped)
+- Import from existing Markdown (splits on heading levels into blocks)
+
+---
+
+## 4. UX & Interaction Design
+
+### 4.1 Core Interaction Loop
+
+```
+1. User creates a block (or pastes in existing Markdown)
+2. User writes/edits content in block editor
+3. User clicks AI action button between blocks
+4. AI action runs, suggestion panel appears below block
+5. User reads output, manually copies/rewrites block content
+6. User dismisses suggestion panel
+7. Repeat
+```
+
+### 4.2 Action Trigger UX
+
+- A subtle `+ AI` button appears between blocks on hover
+- Clicking it opens a dropdown with all available actions
+- Document-scoped actions are visually distinguished (e.g., a globe icon)
+- Running an action shows a loading state in the suggestion panel
+- Completed output is collapsible/expandable
+
+### 4.3 Suggestion Panel
+
+- Appears inline below the source block
+- Styled differently from block content (distinct background/border)
+- Has a copy-all button and a dismiss button
+- Does NOT modify the block automatically
+
+---
+
+## 5. Technical Architecture (High-Level)
+
+### 5.1 Frontend
+
+- **Framework:** React (with TypeScript) — chosen for ecosystem maturity and component model
+- **Editor:** ProseMirror or CodeMirror 6 for the Markdown editor (both support custom block structures)
+- **Styling:** Tailwind CSS
+- **State management:** Zustand or Jotai (lightweight, no Redux overhead for V1)
+
+### 5.2 AI Integration
+
+- **V1:** BYO API key (OpenAI GPT-4o or Anthropic Claude) — no hosted backend required
+- API key stored in browser LocalStorage (user-managed)
+- All LLM calls made client-side to provider API directly
+- Prompt templates are built and dispatched in the frontend
+
+### 5.3 Data Storage
+
+- **V1:** LocalStorage / IndexedDB for document persistence (local-first, no login required)
+- **V2:** Optional backend (Node.js + SQLite or Supabase) for sync and collaboration
+
+### 5.4 Export
+
+- Markdown serialization strips all non-content metadata from blocks
+- Output is a valid, clean `.md` file compatible with any Markdown renderer
+
+---
+
+## 6. Out of Scope (V1)
+
+- Real-time collaboration / multiplayer
+- Code cell execution
+- Version history / git integration (planned for V2)
+- Mobile support
+- Native desktop app (Electron/Tauri)
+- Built-in AI model (no hosted inference in V1)
+
+---
+
+## 7. Success Metrics
+
+- User can create a multi-block spec document and export clean Markdown in < 5 minutes
+- AI actions return contextually relevant output for requirements blocks > 80% of user satisfaction rating
+- Custom actions are used by > 30% of active users (indicating the preset actions leave gaps)
+- Document import from existing Markdown works without data loss
+
+---
+
+## 8. Open Questions
+
+1. **Block isolation vs. document awareness:** Should "Gap Hunter" automatically cross-reference other blocks, or is that a separate explicit action? (Recommendation: explicit for V1 — keep UX simple.)
+2. **Output merge UX:** Is copy-paste sufficient, or do we need click-to-insert buttons per suggestion item?
+3. **Custom prompt storage:** Per-document frontmatter vs. global app settings?
+4. **Stack answered:** React + BYO key + LocalStorage for V1.
+
+---
+
+## 9. Milestones
+
+| Phase | Scope | Target |
+|---|---|---|
+| V0 | Block editor with Markdown, no AI | MVP shell |
+| V1 | Predefined AI actions, BYO key, export | Public open source release |
+| V2 | Custom actions, document import, file system storage | Feature complete |
+| V3 | Collaboration, version history | Growth phase |
+
+
+## Progress Log
+
+## 2026-03-04 19:58:31 UTC
+
+**Iteration 3 — Task T2 complete**
+
+All models defined in `src/features/editor/model/documentModels.ts` as per the PRD.
+Added a missing test for `setBlockCollapsed` in `src/features/editor/model/documentModels.test.ts`.
+All tests are passing.
+## 2026-03-04 17:58:20 UTC
+
+**Task T2 complete** — Define document block and action models
+
+(iteration 3)
+
+## 2026-03-04 17:59:58 UTC
+
+**Task T2 complete** — Define document block and action models
+
+(iteration 1)
+
+## 2026-03-04 18:01:55 UTC
+
+**Task T3 complete** — Build block list editing workflow
+
+(iteration 4)
+
+## 2026-03-04 18:02:45 UTC
+
+**Task T3 complete** — Build block list editing workflow
+
+(iteration 2)
+
+## 2026-03-04 18:06:27 UTC
+
+**Task T4 complete** — Integrate Markdown editor with preview toggle
+
+(iteration 5)
+
+## 2026-03-04 18:07:54 UTC
+
+**Task T4 complete** — Integrate Markdown editor with preview toggle
+
+(iteration 3)
+
+## 2026-03-04 18:09:03 UTC
+
+**Task T5 complete** — Add block collapse and drag reorder
+
+(iteration 6)
+
+## 2026-03-04 18:10:03 UTC
+
+**Task T5 complete** — Add block collapse and drag reorder
+
+(iteration 4)
+
+## 2026-03-04 18:13:41 UTC
+
+**Task T6 complete** — Implement between-block AI action trigger UX
+
+(iteration 7)
+
+## 2026-03-04 18:13:54 UTC
+
+**Task T6 complete** — Implement between-block AI action trigger UX
+
+(iteration 5)
+
+## 2026-03-04 18:17:36 UTC
+
+**Task T7 complete** — Build suggestion panel and output lifecycle
+
+(iteration 6)
+
+## 2026-03-04 18:35:43 UTC
+
+**Task T8 complete** — Implement BYO API key provider settings
+
+(iteration 1)
+
+
+## Instructions
+
+1. Implement **"Wire AI execution and scope-aware prompting"** as described above.
+2. Write clean, production-quality code — handle errors, add comments where helpful.
+3. If a test suite exists (cargo test, npm test, pytest, etc.) run it and fix any failures.
+4. When the task is **fully and completely done**, output this token on its own line:
+
+   <promise>COMPLETE</promise>
+
+5. If you cannot finish in this iteration, do as much as possible and explain what still remains — do NOT output the completion token.
+
+Only output `<promise>COMPLETE</promise>` when you are genuinely confident the task is done.
+
+mcp startup: no servers
+
+thinking
+**Planning commentary updates**
+codex
+I’ll implement T9 by first locating the existing AI action models/UI flow from T6–T8, then wire prompt building and provider dispatch with explicit block/document scope handling. After code changes I’ll run the test suite and fix any regressions.
+exec
+/usr/bin/zsh -lc 'ls -la' in /home/jackson/openclaw/SpecComposerexec
+/usr/bin/zsh -lc 'rg --files src' in /home/jackson/openclaw/SpecComposerexec
+/usr/bin/zsh -lc 'rg -n "AI|action|suggestion|provider|api key|scope|prompt|run" src' in /home/jackson/openclaw/SpecComposer succeeded in 51ms:
+total 228
+drwxr-xr-x 1 jackson jackson    428 Mar  4 20:35 .
+drwxr-xr-x 1 jackson jackson   1078 Mar  4 19:43 ..
+drwxr-xr-x 1 jackson jackson    160 Mar  4 20:35 .git
+-rw-r--r-- 1 jackson jackson    114 Mar  4 19:48 .gitignore
+drwxr-xr-x 1 jackson jackson     58 Mar  4 20:35 .ralph
+-rw-r--r-- 1 jackson jackson  10219 Mar  4 19:43 PRD.md
+-rw-r--r-- 1 jackson jackson    419 Mar  4 19:45 README.md
+drwxr-xr-x 1 jackson jackson     32 Mar  4 20:35 dist
+-rw-r--r-- 1 jackson jackson    448 Mar  4 19:44 index.html
+drwxr-xr-x 1 jackson jackson   4136 Mar  4 20:02 node_modules
+-rw-r--r-- 1 jackson jackson 174608 Mar  4 19:58 package-lock.json
+-rw-r--r-- 1 jackson jackson    897 Mar  4 19:48 package.json
+-rw-r--r-- 1 jackson jackson     83 Mar  4 19:44 postcss.config.cjs
+drwxr-xr-x 1 jackson jackson      0 Mar  4 19:44 public
+drwxr-xr-x 1 jackson jackson    110 Mar  4 20:35 src
+-rw-r--r-- 1 jackson jackson    530 Mar  4 19:44 tailwind.config.ts
+-rw-r--r-- 1 jackson jackson    566 Mar  4 19:44 tsconfig.json
+-rw-r--r-- 1 jackson jackson    210 Mar  4 19:44 tsconfig.node.json
+-rw-r--r-- 1 jackson jackson   1370 Mar  4 20:35 tsconfig.tsbuildinfo
+ succeeded in 50ms:
+src/main.js
+src/main.tsx
+src/styles.css
+src/vite-env.d.ts
+src/shared/lib/cn.js
+src/shared/lib/cn.ts
+src/shared/ui/index.js
+src/shared/ui/TextArea.js
+src/shared/ui/Input.js
+src/shared/ui/Card.js
+src/shared/ui/Button.js
+src/shared/ui/index.ts
+src/shared/ui/TextArea.tsx
+src/shared/ui/Input.tsx
+src/shared/ui/Card.tsx
+src/shared/ui/Button.tsx
+src/features/ai/model/providerSettingsStore.test.js
+src/features/ai/model/providerSettingsStore.js
+src/features/ai/model/providerSettings.js
+src/features/ai/model/providerSettingsStore.test.ts
+ succeeded in 50ms:
+Total output lines: 614
+
+src/main.js:1:import { jsx as _jsx } from "react/jsx-runtime";
+src/app/router/AppRouter.js:1:import { jsx as _jsx } from "react/jsx-runtime";
+src/app/layout/AppShell.test.js:1:import { jsx as _jsx } from "react/jsx-runtime";
+src/app/layout/AppShell.test.js:7:import { AI_PROVIDER_SETTINGS_STORAGE_KEY, createDefaultProviderSettings, saveProviderSettingsToStorage } from "../../features/ai/model/providerSettings";
+src/app/layout/AppShell.test.js:8:import { resetProviderSettingsStoreForTests } from "../../features/ai/model/providerSettingsStore";
+src/app/layout/AppShell.test.js:22:    it("opens AI settings panel and saves provider configuration", () => {
+src/app/layout/AppShell.test.js:24:        fireEvent.click(screen.getByRole("button", { name: "Open AI provider settings" }));
+src/app/layout/AppShell.test.js:25:        expect(screen.getByRole("dialog", { name: "AI provider settings" })).toBeInTheDocument();
+src/app/layout/AppShell.test.js:26:        fireEvent.change(screen.getByLabelText("Select AI provider"), { target: { value: "anthropic" } });
+src/app/layout/AppShell.test.js:27:        fireEvent.change(screen.getByLabelText("AI model"), { target: { value: "claude-3-7-sonnet-latest" } });
+src/app/layout/AppShell.test.js:30:        const raw = window.localStorage.getItem(AI_PROVIDER_SETTINGS_STORAGE_KEY);
+src/shared/ui/TextArea.js:1:import { jsx as _jsx } from "react/jsx-runtime";
+src/app/layout/AppShell.js:1:import { jsx as _jsx, jsxs as _jsxs } from "react/jsx-runtime";
+src/app/layout/AppShell.js:11:    return (_jsxs("div", { className: "mx-auto flex min-h-screen max-w-7xl flex-col px-4 py-6 sm:px-6 lg:px-8", children: [_jsxs("header", { className: "mb-6 flex items-center justify-between rounded-panel border border-zinc-200 bg-white/80 px-5 py-4 shadow-panel backdrop-blur", children: [_jsxs("div", { children: [_jsx("p", { className: "text-xs font-semibold uppercase tracking-[0.2em] text-zinc-500", children: "SpecComposer" }), _jsx("h1", { className: "text-xl font-semibold text-ink", children: "Structured Spec Workspace" })] }), _jsxs("div", { className: "flex items-center gap-2", children: [_jsx(Button, { variant: "ghost", onClick: () => setIsSettingsOpen(true), "aria-label": "Open AI provider settings", children: "AI Settings" }), _jsx(Button, { variant: "ghost", onClick: toggleSidebar, "aria-label": "Toggle outline panel", children: sidebarOpen ? "Hide Outline" : "Show Outline" })] })] }), _jsxs("main", { className: "grid flex-1 gap-6 lg:grid-cols-[260px_1fr]", children: [sidebarOpen ? (_jsxs("aside", { className: "rounded-panel border border-zinc-200 bg-white/90 p-4 shadow-panel", children: [_jsx("h2", { className: "text-sm font-semibold uppercase tracking-[0.16em] text-zinc-500", children: "Outline" }), _jsx("p", { className: "mt-3 text-sm text-zinc-600", children: "Block navigation and document list will live here." })] })) : null, _jsx("section", { className: "rounded-panel border border-zinc-200 bg-white p-5 shadow-panel", children: _jsx(Outlet, {}) })] }), isSettingsOpen ? _jsx(AiProviderSettingsPanel, { onClose: () => setIsSettingsOpen(false) }) : null] }));
+src/shared/ui/Input.js:1:import { jsx as _jsx } from "react/jsx-runtime";
+src/app/layout/AppShell.test.tsx:8:import { AI_PROVIDER_SETTINGS_STORAGE_KEY, createDefaultProviderSettings, saveProviderSettingsToStorage } from "../../features/ai/model/providerSettings";
+src/app/layout/AppShell.test.tsx:9:import { resetProviderSettingsStoreForTests } from "../../features/ai/model/providerSettingsStore";
+src/app/layout/AppShell.test.tsx:35:  it("opens AI settings panel and saves provider configuration", () => {
+
+thinking
+**Assessing TypeScript and JavaScript sources**
+codex
+I found existing scaffolding for `promptBuilder`, `providerClient`, and async suggestion execution in `EditorHomePage`, so T9 is partly present. Next I’ll inspect those files and tests to verify whether scope selection is actually explicit and correctly enforced, then patch gaps.
+exec
+/usr/bin/zsh -lc "sed -n '1,280p' src/features/ai/lib/providerClient.ts" in /home/jackson/openclaw/SpecComposerexec
+/usr/bin/zsh -lc "sed -n '1,240p' src/features/ai/lib/promptBuilder.ts" in /home/jackson/openclaw/SpecComposerexec
+/usr/bin/zsh -lc 'cat package.json' in /home/jackson/openclaw/SpecComposerexec
+/usr/bin/zsh -lc "sed -n '1,260p' src/features/editor/model/documentModels.ts" in /home/jackson/openclaw/SpecComposerexec
+/usr/bin/zsh -lc "sed -n '1,360p' src/features/editor/pages/EditorHomePage.tsx" in /home/jackson/openclaw/SpecComposer succeeded in 50ms:
+import type { ProviderSettings } from "../model/providerSettings";
+
+export type ProviderCompletionInput = {
+  settings: ProviderSettings;
+  userPrompt: string;
+  systemPrompt?: string;
+};
+
+export async function requestProviderCompletion(input: ProviderCompletionInput): Promise<string> {
+  const model = input.settings.model.trim();
+  const apiKey = input.settings.apiKey.trim();
+
+  if (!model) {
+    throw new Error("AI model is required in settings.");
+  }
+
+  if (!apiKey) {
+    throw new Error("API key is required in settings.");
+  }
+
+ succeeded in 50ms:
+{
+  "name": "spec-composer",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc -b && vite build",
+    "preview": "vite preview",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run --passWithNoTests"
+  },
+  "dependencies": {
+    "clsx": "^2.1.1",
+    "react": "^18.3.1",
+    "react-dom": "^18.3.1",
+    "react-router-dom": "^6.30.1",
+    "tailwind-merge": "^2.5.5",
+    "zustand": "^5.0.6"
+  },
+ succeeded in 51ms:
+import type { ActionModel, BlockModel, SuggestionOutputModel } from "../../editor/model";
+
+export type BuildActionPromptInput = {
+  action: ActionModel;
+  suggestion: SuggestionOutputModel;
+  blocks: BlockModel[];
+};
+
+export type BuiltActionPrompt = {
+  systemPrompt: string;
+  userPrompt: string;
+};
+
+export function buildActionPrompt(input: BuildActionPromptInput): BuiltActionPrompt {
+  const sourceTitle = input.suggestion.sourceBlockSnapshot.title || `Block ${input.suggestion.sourceBlockSnapshot.order + 1}`;
+  const sourceContent = input.suggestion.sourceBlockSnapshot.markdown.trim() || "(no block content)";
+  const description = input.action.description?.trim() || "Review and improve this requirements content.";
+
+  const documentContext =
+    input.suggestion.scope === "document"
+ succeeded in 51ms:
+export const ACTION_SCOPES = ["block", "document"] as const;
+
+export type ActionScope = (typeof ACTION_SCOPES)[number];
+
+export const ACTION_TYPES = ["predefined", "custom"] as const;
+
+export type ActionType = (typeof ACTION_TYPES)[number];
+
+export const SUGGESTION_STATUSES = ["loading", "ready", "error", "dismissed"] as const;
+
+export type SuggestionStatus = (typeof SUGGESTION_STATUSES)[number];
+
+export interface BlockSnapshot {
+  id: string;
+  title: string;
+  markdown: string;
+  order: number;
+}
+
+export interface BlockModel {
+ succeeded in 51ms:
+import { useEffect, useRef, useState, type DragEvent } from "react";
+
+import { Card } from "../../../shared/ui/Card";
+import { Button } from "../../../shared/ui/Button";
+import { Input } from "../../../shared/ui/Input";
+import { PREDEFINED_AI_ACTIONS, useEditorStore, type ActionModel, type DocumentModel, type SuggestionOutputModel } from "../model";
+import { MarkdownEditor } from "../components/MarkdownEditor";
+import { MarkdownPreview } from "../ui/MarkdownPreview";
+import { requestProviderCompletion } from "../../ai/lib/providerClient";
+import { buildActionPrompt } from "../../ai/lib/promptBuilder";
+import { isProviderSettingsConfigured } from "../../ai/model/providerSettings";
+import { useProviderSettingsStore } from "../../ai/model/providerSettingsStore";
+
+export function EditorHomePage(): JSX.Element {
+  const document = useEditorStore((state) => state.document);
+  const lastError = useEditorStore((state) => state.lastError);
+  const updateBlockTitle = useEditorStore((state) => state.updateBlockTitle);
+  const updateBlockMarkdown = useEditorStore((state) => state.updateBlockMarkdown);
+  const addBlock = useEditorStore((state) => state.addBlock);
+  const duplicateBlock = useEditorStore((state) => state.duplicateBlock);
+exec
+/usr/bin/zsh -lc "sed -n '360,760p' src/features/editor/pages/EditorHomePage.tsx" in /home/jackson/openclaw/SpecComposer succeeded in 50ms:
+            </div>
+          )}
+        </div>
+      </Card>
+    </div>
+  );
+}
+
+type BetweenBlockAiTriggerProps = {
+  sourceBlockId: string;
+  sourceBlockOrder: number;
+  isMenuOpen: boolean;
+  actions: ActionModel[];
+  onOpenMenu: (sourceBlockId: string) => void;
+  onCloseMenu: () => void;
+  onActionSelect: (sourceBlockId: string, action: ActionModel) => void;
+};
+
+function BetweenBlockAiTrigger({
+  sourceBlockId,
+
+thinking
+**Checking action catalog scope**
+exec
+/usr/bin/zsh -lc "sed -n '1,260p' src/features/editor/model/actionCatalog.ts" in /home/jackson/openclaw/SpecComposerexec
+/usr/bin/zsh -lc "sed -n '1,320p' src/features/editor/model/editorStore.ts" in /home/jackson/openclaw/SpecComposerexec
+/usr/bin/zsh -lc "sed -n '1,260p' src/features/editor/pages/EditorHomePage.test.tsx" in /home/jackson/openclaw/SpecComposerexec
+/usr/bin/zsh -lc 'rg -n "buildActionPrompt|requestProviderCompletion|scope" src/features -g "*.test.ts*"' in /home/jackson/openclaw/SpecComposer succeeded in 51ms:
+import { createAction, type ActionModel } from "./documentModels";
+
+export const PREDEFINED_AI_ACTIONS: ActionModel[] = [
+  createAction({
+    id: "gap-hunter",
+    name: "Gap Hunter",
+    description: "Find missing edge cases and unstated assumptions.",
+    type: "predefined",
+    scope: "block",
+  }),
+  createAction({
+    id: "ambiguity-destroyer",
+    name: "Ambiguity Destroyer",
+    description: "Replace vague language with measurable criteria.",
+    type: "predefined",
+    scope: "block",
+  }),
+  createAction({
+    id: "consistency-check",
+    name: "Consistency Check",
+ succeeded in 51ms:
+import { create } from "zustand";
+
+import {
+  appendBlock,
+  completeSuggestion,
+  createBlock,
+  createDocument,
+  createSuggestion,
+  dismissSuggestion,
+  duplicateBlockById,
+  failSuggestion,
+  insertBlockAt,
+  moveBlockDownById,
+  moveBlockToIndexById,
+  moveBlockUpById,
+  removeBlockById,
+  setBlockCollapsed,
+  setSuggestionCollapsed,
+  updateBlockMarkdown,
+  updateBlockTitle,
+ succeeded in 51ms:
+/** @vitest-environment jsdom */
+
+import "@testing-library/jest-dom/vitest";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+import { createBlock, createDocument } from "../model";
+import { useEditorStore } from "../model/editorStore";
+import { EditorHomePage } from "./EditorHomePage";
+
+function resetEditorStore(): void {
+  useEditorStore.setState({
+    document: createDocument({
+      title: "Untitled Spec",
+      blocks: [
+        createBlock({ id: "intro", order: 0, title: "Introduction", markdown: "Top level overview" }),
+        createBlock({ id: "details", order: 1, title: "Details", markdown: "Detailed requirements" }),
+      ],
+    }),
+    lastError: undefined,
+ succeeded in 50ms:
+src/features/editor/pages/EditorHomePage.test.tsx:115:  it("opens the action dropdown and visually labels document-scoped actions", () => {
+src/features/editor/pages/EditorHomePage.test.tsx:134:      scope: "block",
+src/features/editor/model/editorStore.test.ts:100:  it("stores selected AI action target with scope", () => {
+src/features/editor/model/editorStore.test.ts:104:      scope: "block",
+src/features/editor/model/editorStore.test.ts:110:      scope: "block",
+src/features/editor/model/editorStore.test.ts:121:      scope: "block",
+src/features/editor/model/editorStore.test.ts:144:      scope: "block",
+src/features/editor/model/editorStore.test.ts:149:      scope: "document",
+src/features/editor/model/editorStore.test.ts:170:      scope: "block",
+src/features/editor/model/editorStore.test.ts:175:      scope: "block",
+src/features/editor/model/documentModels.test.ts:69:      scope: "block",
+src/features/editor/model/documentModels.test.ts:85:      scope: "document",
+src/features/editor/model/documentModels.test.ts:105:      scope: "block",
+src/features/editor/model/documentModels.test.ts:215:      scope: "block",
+src/features/editor/model/documentModels.test.ts:229:      scope: "block",
+src/features/editor/model/documentModels.test.ts:243:        scope: "document",
+src/features/editor/model/documentModels.test.ts:248:  it("rejects invalid suggestion scope", () => {
+src/features/editor/model/documentModels.test.ts:255:        scope: "invalid" as "block",
+src/features/editor/model/documentModels.test.ts:257:    ).toThrow(/Invalid action scope/);
+
+thinking
+**Assessing explicit scope handling**
+codex
+I’ve confirmed the current code already calls provider APIs and builds prompts, but scope selection is still tied to fixed action scope and prompt templates aren’t applied. I’m now checking store/tests to make the scope selection explicit per run and to add coverage for prompt/context behavior.
+exec
+/usr/bin/zsh -lc "sed -n '1,280p' src/features/editor/model/editorStore.test.ts" in /home/jackson/openclaw/SpecComposerexec
+/usr/bin/zsh -lc "sed -n '260,520p' src/features/editor/model/documentModels.ts" in /home/jackson/openclaw/SpecComposerexec
+/usr/bin/zsh -lc "sed -n '1,260p' src/features/editor/model/index.ts" in /home/jackson/openclaw/SpecComposerexec
+/usr/bin/zsh -lc 'rg -n "promptTemplate|customActions|createAction" src/features/editor src/features/ai' in /home/jackson/openclaw/SpecComposer succeeded in 51ms:
+import { beforeEach, describe, expect, it } from "vitest";
+
+import { createBlock, createDocument } from "./documentModels";
+import { useEditorStore } from "./editorStore";
+
+function resetEditorStore(): void {
+  useEditorStore.setState({
+    document: createDocument({
+      title: "Untitled Spec",
+      blocks: [createBlock({ id: "intro", order: 0, title: "Introduction" })],
+    }),
+    lastError: undefined,
+    pendingActionTarget: undefined,
+  });
+}
+
+describe("editorStore", () => {
+  beforeEach(() => {
+    resetEditorStore();
+  });
+ succeeded in 51ms:
+
+  const promptTemplate = input.promptTemplate?.trim();
+  if (input.type === "custom" && !promptTemplate) {
+    throw new Error("Custom actions require a non-empty prompt template.");
+  }
+
+  return {
+    id: input.id ?? createId("action"),
+    name: input.name.trim(),
+    type: input.type,
+    scope: input.scope,
+    description: input.description?.trim() || undefined,
+    promptTemplate,
+  };
+}
+
+export function createSuggestion(input: CreateSuggestionInput): SuggestionOutputModel {
+  assertScope(input.scope);
+  assertNonEmpty(input.actionId, "Action id");
+
+ succeeded in 51ms:
+export * from "./actionCatalog";
+export * from "./documentModels";
+export * from "./editorStore";
+ succeeded in 51ms:
+src/features/editor/pages/EditorHomePage.js:121:                    const availableActions = [...PREDEFINED_AI_ACTIONS, ...document.customActions];
+src/features/editor/pages/EditorHomePage.js:179:        const action = getActionById(suggestion.actionId, [...PREDEFINED_AI_ACTIONS, ...document.customActions]);
+src/features/editor/model/actionCatalog.ts:1:import { createAction, type ActionModel } from "./documentModels";
+src/features/editor/model/actionCatalog.ts:4:  createAction({
+src/features/editor/model/actionCatalog.ts:11:  createAction({
+src/features/editor/model/actionCatalog.ts:18:  createAction({
+src/features/editor/model/actionCatalog.ts:25:  createAction({
+src/features/editor/model/actionCatalog.ts:32:  createAction({
+src/features/editor/model/actionCatalog.ts:39:  createAction({
+src/features/editor/model/documentModels.test.js:2:import { appendBlock, completeSuggestion, createAction, createBlock, createDocument, createSuggestion, duplicateBlockById, dismissSuggestion, failSuggestion, insertBlockAt, moveBlockDownById, moveBlockToIndexById, moveBlockUpById, reindexBlocks, removeBlockById, setBlockCollapsed, setSuggestionCollapsed, updateBlockMarkdown, updateBlockTitle, } from "./documentModels";
+src/features/editor/model/documentModels.test.js:157:        const action = createAction({
+src/features/editor/model/documentModels.test.js:168:        expect(() => createAction({
+src/features/editor/model/actionCatalog.js:1:import { createAction } from "./documentModels";
+src/features/editor/model/actionCatalog.js:3:    createAction({
+src/features/editor/model/actionCatalog.js:10:    createAction({
+src/features/editor/model/actionCatalog.js:17:    createAction({
+src/features/editor/model/actionCatalog.js:24:    createAction({
+src/features/editor/model/actionCatalog.js:31:    createAction({
+src/features/editor/model/actionCatalog.js:38:    createAction({
+src/features/editor/model/documentModels.test.ts:6:  createAction,
+
+thinking
+**Planning explicit scope selection**
+codex
+I’m ready to patch three areas: add explicit scope selection in the AI menu, update prompt construction to strictly gate block vs document context (including custom template variables), and add focused tests for prompt behavior plus the new UI scope wiring.
+exec
+/usr/bin/zsh -lc "cat > /tmp/t9.patch <<'PATCH'
+*** Begin Patch
+*** Update File: src/features/ai/lib/promptBuilder.ts
+@@
+ import type { ActionModel, BlockModel, SuggestionOutputModel } from \"../../editor/model\";
+@@
+ export function buildActionPrompt(input: BuildActionPromptInput): BuiltActionPrompt {
+-  const sourceTitle = input.suggestion.sourceBlockSnapshot.title || "'`Block ${input.suggestion.sourceBlockSnapshot.order + 1}`;
+-  const sourceContent = input.suggestion.sourceBlockSnapshot.markdown.trim() || "(no block content)";
+-  const description = input.action.description?.trim() || "Review and improve this requirements content.";
+-
+-  const documentContext =
+-    input.suggestion.scope === "document"
+-      ? formatDocumentContext(input.blocks)
+-      : "Document context is disabled for this run. Use only the source block.";
+-
+-  const userPrompt = [
+-    `Action: ${input.action.name}`,
+-    `Action guidance: ${description}`,
+-    `Scope: ${input.suggestion.scope === "document" ? "document" : "block"}`,
+-    "",
+-    `Source block title: ${sourceTitle}`,
+-    "Source block markdown:",
+-    sourceContent,
+-    "",
+-    "Document blocks:",
+-    documentContext,
+-    "",
+-    "Return concise markdown suggestions only. Do not include XML, JSON, or code fences unless required by the content.",
+-  ].join("'"\\n\");
++  const sourceTitle = input.suggestion.sourceBlockSnapshot.title || "'`Block ${input.suggestion.sourceBlockSnapshot.order + 1}`;
++  const sourceContent = input.suggestion.sourceBlockSnapshot.markdown.trim() || "(no block content)";
++  const documentContent = formatDocumentContext(input.blocks);
++  const description = input.action.description?.trim() || "Review and improve this requirements content.";
++
++  const userPrompt =
++    input.action.type === "custom" && input.action.promptTemplate
++      ? buildCustomPrompt(input.action, sourceTitle, sourceContent, documentContent, input.suggestion.scope)
++      : buildPredefinedPrompt(input.action, sourceTitle, sourceContent, documentContent, description, input.suggestion.scope);
+@@
+ }
++
++function buildCustomPrompt(
++  action: ActionModel,
++  sourceTitle: string,
++  sourceContent: string,
++  documentContent: string,
++  scope: SuggestionOutputModel["scope"],
++): string {
++  const template = action.promptTemplate?.trim() || "{{block_content}}";
++  const templateContext = {
++    block_content: sourceContent,
++    document_content: scope === "document" ? documentContent : "(document context unavailable in block scope)",
++  };
++
++  const renderedPrompt = renderPromptTemplate(template, templateContext);
++
++  return [
++    `Action: ${action.name}`,
++    `Scope: ${scope}`,
++    `Source block title: ${sourceTitle}`,
++    "",
++    renderedPrompt,
++    "",
++    "Return concise markdown suggestions only. Do not include XML, JSON, or code fences unless required by the content.",
++  ].join("'"\\n\");
++}
++
++function buildPredefinedPrompt(
++  action: ActionModel,
++  sourceTitle: string,
++  sourceContent: string,
++  documentContent: string,
++  description: string,
++  scope: SuggestionOutputModel[\"scope\"],
++): string {
++  if (scope === \"document\") {
++    return [
++      "'`Action: ${action.name}`,
++      `Action guidance: ${description}`,
++      "Scope: document",
++      "",
++      `Source block title: ${sourceTitle}`,
++      "Source block markdown:",
++      sourceContent,
++      "",
++      "Document blocks:",
++      documentContent,
++      "",
++      "Use document context for cross-block references and conflict detection.",
++      "Return concise markdown suggestions only. Do not include XML, JSON, or code fences unless required by the content.",
++    ].join("'"\\n\");
++  }
++
++  return [
++    "'`Action: ${action.name}`,
++    `Action guidance: ${description}`,
++    "Scope: block",
++    "",
++    `Source block title: ${sourceTitle}`,
++    "Source block markdown:",
++    sourceContent,
++    "",
++    "Use only the source block. Do not assume document context.",
++    "Return concise markdown suggestions only. Do not include XML, JSON, or code fences unless required by the content.",
++  ].join("'"\\n\");
++}
++
++function renderPromptTemplate(template: string, context: Record<string, string>): string {
++  return template.replace(/\\{\\{\\s*([a-z_]+)\\s*\\}\\}/gi, (match, key) => {
++    const normalizedKey = String(key).toLowerCase();
++    return context[normalizedKey] ?? match;
++  });
++}
+*** End Patch
+PATCH
+apply_patch < /tmp/t9.patch" in /home/jackson/openclaw/SpecComposer succeeded in 51ms:
+Success. Updated the following files:
+M src/features/ai/lib/promptBuilder.ts
+exec
+/usr/bin/zsh -lc "cat > /tmp/t9_editor.patch <<'PATCH'
+*** Begin Patch
+*** Update File: src/features/editor/pages/EditorHomePage.tsx
+@@
+ import { useEffect, useRef, useState, type DragEvent } from \"react\";
+@@
+ import { useProviderSettingsStore } from \"../../ai/model/providerSettingsStore\";
++import type { ActionScope } from \"../model\";
+@@
+   const [openActionMenuBlockId, setOpenActionMenuBlockId] = useState<string | null>(null);
++  const [selectedActionScope, setSelectedActionScope] = useState<ActionScope>(\"block\");
+   const [copiedSuggestionId, setCopiedSuggestionId] = useState<string | null>(null);
+   const completionTimerMapRef = useRef<Record<string, number>>({});
+@@
+-  const handleActionSelect = (targetBlockId: string, action: ActionModel): void => {
++  const handleActionSelect = (targetBlockId: string, action: ActionModel, scope: ActionScope): void => {
+     createSuggestionRun({
+       blockId: targetBlockId,
+       actionId: action.id,
+-      scope: action.scope,
++      scope,
+     });
+     setOpenActionMenuBlockId(null);
+   };
+@@
+                   actions={availableActions}
++                  selectedScope={selectedActionScope}
++                  onScopeChange={setSelectedActionScope}
+                   onOpenMenu={setOpenActionMenuBlockId}
+                   onCloseMenu={() => setOpenActionMenuBlockId(null)}
+                   onActionSelect={handleActionSelect}
+@@
+ type BetweenBlockAiTriggerProps = {
+   sourceBlockId: string;
+   sourceBlockOrder: number;
+   isMenuOpen: boolean;
+   actions: ActionModel[];
++  selectedScope: ActionScope;
++  onScopeChange: (scope: ActionScope) => void;
+   onOpenMenu: (sourceBlockId: string) => void;
+   onCloseMenu: () => void;
+-  onActionSelect: (sourceBlockId: string, action: ActionModel) => void;
++  onActionSelect: (sourceBlockId: string, action: ActionModel, scope: ActionScope) => void;
+ };
+@@
+   sourceBlockOrder,
+   isMenuOpen,
+   actions,
++  selectedScope,
++  onScopeChange,
+   onOpenMenu,
+   onCloseMenu,
+   onActionSelect,
+ }: BetweenBlockAiTriggerProps): JSX.Element {
+@@
+           <p className=\"px-2 pb-2 text-xs font-medium uppercase tracking-wide text-zinc-500\">
+             Run action for block {sourceBlockOrder + 1}
+           </p>
++          <div className=\"mb-2 flex items-center justify-between rounded-lg border border-zinc-200 bg-zinc-50 px-3 py-2\">
++            <span className=\"text-xs font-medium uppercase tracking-wide text-zinc-600\">Scope</span>
++            <div className=\"flex items-center gap-1\">
++              <button
++                type=\"button\"
++                className={"'`rounded-full px-2 py-1 text-xs font-semibold ${
++                  selectedScope === "block" ? "bg-zinc-900 text-white" : "bg-white text-zinc-700"
++                }`}
++                aria-label="Select block scope"
++                onClick={() => onScopeChange("block")}
++              >
++                Block
++              </button>
++              <button
++                type="button"
++                className={`rounded-full px-2 py-1 text-xs font-semibold ${
++                  selectedScope === "document" ? "bg-zinc-900 text-white" : "bg-white text-zinc-700"
++                }`}
++                aria-label="Select document scope"
++                onClick={() => onScopeChange("document")}
++              >
++                Document
++              </button>
++            </div>
++          </div>
+           <ul className="space-y-1">
+             {actions.map((action) => (
+               <li key={action.id}>
+                 <button
+                   className="flex w-full items-start justify-between gap-3 rounded-lg border border-transparent px-3 py-2 text-left hover:border-zinc-200 hover:bg-zinc-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40"
+                   role="menuitem"
+-                  onClick={() => onActionSelect(sourceBlockId, action)}
++                  onClick={() => onActionSelect(sourceBlockId, action, selectedScope)}
+                 >
+*** End Patch
+PATCH
+apply_patch < /tmp/t9_editor.patch' in /home/jackson/openclaw/SpecComposer succeeded in 50ms:
+Success. Updated the following files:
+M src/features/editor/pages/EditorHomePage.tsx
+
+thinking
+**Consolidating imports and updating scope tests**
+codex
+I’ve applied the core code changes; next I’m updating tests because the menu now contains explicit `Block/Document` scope controls, which changes a couple of text-match assumptions. I’ll also add prompt builder tests to lock in scope-aware context behavior.
+exec
+/usr/bin/zsh -lc "cat > /tmp/t9_test.patch <<'PATCH'
+*** Begin Patch
+*** Update File: src/features/editor/pages/EditorHomePage.test.tsx
+@@
+   it(\"opens the action dropdown and visually labels document-scoped actions\", () => {
+     render(<EditorHomePage />);
+ 
+     fireEvent.click(screen.getByRole(\"button\", { name: \"Open AI actions between block 1 and block 2\" }));
+ 
+     expect(screen.getByRole(\"menu\")).toBeInTheDocument();
+     expect(screen.getByText(\"Stakeholder Review\")).toBeInTheDocument();
+-    expect(screen.getAllByText(\"Document\")).toHaveLength(2);
++    expect(screen.getAllByText(\"Document\", { selector: \"span\" })).toHaveLength(2);
+   });
+@@
+   it(\"wires selected action to the block represented by the clicked trigger\", () => {
+     render(<EditorHomePage />);
+@@
+       scope: \"block\",
+     });
+   });
++
++  it(\"runs actions with explicit document scope when selected\", () => {
++    render(<EditorHomePage />);
++
++    fireEvent.click(screen.getByRole(\"button\", { name: \"Open AI actions between block 1 and block 2\" }));
++    fireEvent.click(screen.getByRole(\"button\", { name: \"Select document scope\" }));
++    fireEvent.click(screen.getByRole(\"menuitem\", { name: /Gap Hunter/i }));
++
++    expect(useEditorStore.getState().pendingActionTarget).toEqual({
++      blockId: \"block_1\",
++      actionId: \"gap-hunter\",
++      scope: \"document\",
++    });
++  });
+*** End Patch
+PATCH
+apply_patch < /tmp/t9_test.patch" in /home/jackson/openclaw/SpecComposer succeeded in 51ms:
+Success. Updated the following files:
+M src/features/editor/pages/EditorHomePage.test.tsx
+
+thinking
+**Adding test file for prompt builder**
+exec
+/usr/bin/zsh -lc "cat > src/features/ai/lib/promptBuilder.test.ts <<'EOF'
+import { describe, expect, it } from \"vitest\";
+
+import { createAction, createBlock, createSuggestion } from \"../../editor/model\";
+import { buildActionPrompt } from \"./promptBuilder\";
+
+describe(\"buildActionPrompt\", () => {
+  const sourceBlock = createBlock({
+    id: \"b1\",
+    order: 0,
+    title: \"Authentication\",
+    markdown: \"Users must sign in with email and password.\",
+  });
+
+  const otherBlock = createBlock({
+    id: \"b2\",
+    order: 1,
+    title: \"Billing\",
+    markdown: \"Invoices are generated monthly.\",
+  });
+
+  it(\"limits prompt context to source block for block-scoped runs\", () => {
+    const suggestion = createSuggestion({
+      sourceBlock,
+      actionId: \"gap-hunter\",
+      scope: \"block\",
+    });
+
+    const action = createAction({
+      id: \"gap-hunter\",
+      name: \"Gap Hunter\",
+      type: \"predefined\",
+      scope: \"block\",
+      description: \"Find missing edge cases.\",
+    });
+
+    const prompt = buildActionPrompt({
+      action,
+      suggestion,
+      blocks: [sourceBlock, otherBlock],
+    });
+
+    expect(prompt.userPrompt).toContain(\"Scope: block\");
+    expect(prompt.userPrompt).toContain(\"Users must sign in with email and password.\");
+    expect(prompt.userPrompt).toContain(\"Use only the source block. Do not assume document context.\");
+    expect(prompt.userPrompt).not.toContain(\"Invoices are generated monthly.\");
+  });
+
+  it(\"includes full document context for document-scoped runs\", () => {
+    const suggestion = createSuggestion({
+      sourceBlock,
+      actionId: \"consistency-check\",
+      scope: \"document\",
+    });
+
+    const action = createAction({
+      id: \"consistency-check\",
+      name: \"Consistency Check\",
+      type: \"predefined\",
+      scope: \"document\",
+      description: \"Detect cross-block contradictions.\",
+    });
+
+    const prompt = buildActionPrompt({
+      action,
+      suggestion,
+      blocks: [sourceBlock, otherBlock],
+    });
+
+    expect(prompt.userPrompt).toContain(\"Scope: document\");
+    expect(prompt.userPrompt).toContain(\"## 2. Billing\");
+    expect(prompt.userPrompt).toContain(\"Invoices are generated monthly.\");
+  });
+
+  it(\"renders custom template placeholders with scope-aware values\", () => {
+    const suggestion = createSuggestion({
+      sourceBlock,
+      actionId: \"custom-check\",
+      scope: \"block\",
+    });
+
+    const action = createAction({
+      id: \"custom-check\",
+      name: \"Custom Check\",
+      type: \"custom\",
+      scope: \"block\",
+      promptTemplate: \"Review:\\n{{block_content}}\\n\\nContext:\\n{{document_content}}\",
+    });
+
+    const prompt = buildActionPrompt({
+      action,
+      suggestion,
+      blocks: [sourceBlock, otherBlock],
+    });
+
+    expect(prompt.userPrompt).toContain(\"Users must sign in with email and password.\");
+    expect(prompt.userPrompt).toContain(\"(document context unavailable in block scope)\");
+    expect(prompt.userPrompt).not.toContain(\"{{block_content}}\");
+    expect(prompt.userPrompt).not.toContain(\"{{document_content}}\");
+  });
+});
+EOF" in /home/jackson/openclaw/SpecComposer succeeded in 51ms:
+
+
+thinking
+**Exporting model scope and testing**
+codex
+I’ve finished test updates and added new coverage for scope-aware prompt building. Running the full test suite now to validate behavior end-to-end and catch any regressions.
+exec
+/usr/bin/zsh -lc 'npm test' in /home/jackson/openclaw/SpecComposer exited 1 in 2.39s:
+
+ RUN  v2.1.9 /home/jackson/openclaw/SpecComposer
+
+ ✓ src/features/editor/model/documentModels.test.js (17 tests) 18ms
+ ✓ src/features/editor/model/documentModels.test.ts (17 tests) 12ms
+ ✓ src/features/editor/model/editorStore.test.js (9 tests) 9ms
+ ✓ src/features/editor/model/editorStore.test.ts (9 tests) 14ms
+ ✓ src/features/editor/lib/markdownPreview.test.js (3 tests) 5ms
+ ✓ src/features/editor/lib/markdownPreview.test.ts (3 tests) 6ms
+ ❯ src/features/ai/lib/promptBuilder.test.ts (3 tests | 2 failed) 28ms
+   × buildActionPrompt > limits prompt context to source block for block-scoped runs 19ms
+     → expected 'Action: Gap Hunter\nAction guidance: …' to contain 'Use only the source block. Do not ass…'
+   × buildActionPrompt > renders custom template placeholders with scope-aware values 6ms
+     → expected 'Action: Custom Check\nAction guidance…' to contain '(document context unavailable in bloc…'
+ ✓ src/features/ai/model/providerSettingsStore.test.js (3 tests) 6ms
+ ✓ src/features/ai/model/providerSettingsStore.test.ts (3 tests) 5ms
+ ✓ src/features/editor/components/MarkdownEditor.test.tsx (2 tests) 138ms
+ ✓ src/features/editor/components/MarkdownEditor.test.js (2 tests) 118ms
+ ✓ src/app/layout/AppShell.test.tsx (1 test) 102ms
+stderr | src/app/layout/AppShell.test.tsx > AppShell > opens AI settings panel and saves provider configuration
+
+thinking
+**Investigating test import failure**
+codex
+I hit three failing tests: two prompt builder assertions and one UI scope-selector query. I’m inspecting why the rendered menu is missing the new scope buttons and whether prompt logic is actually being used from the updated TypeScript file.
+exec
+/usr/bin/zsh -lc 'cat tsconfig.json' in /home/jackson/openclaw/SpecComposerexec
+/usr/bin/zsh -lc "sed -n '1,220p' src/features/editor/pages/EditorHomePage.tsx" in /home/jackson/openclaw/SpecComposerexec
+/usr/bin/zsh -lc "sed -n '1,280p' src/features/ai/lib/promptBuilder.ts" in /home/jackson/openclaw/SpecComposerexec
+/usr/bin/zsh -lc 'ls src/features/ai/lib' in /home/jackson/openclaw/SpecComposerexec
+/usr/bin/zsh -lc "sed -n '400,520p' src/features/editor/pages/EditorHomePage.tsx" in /home/jackson/openclaw/SpecComposer succeeded in 50ms:
+{
+  "compilerOptions": {
+    "target": "ES2020",
+    "useDefineForClassFields": true,
+    "lib": ["ES2020", "DOM", "DOM.Iterable"],
+    "module": "ESNext",
+    "skipLibCheck": true,
+    "moduleResolution": "Bundler",
+    "allowImportingTsExtensions": false,
+    "resolveJsonModule": true,
+    "isolatedModules": true,
+    "esModuleInterop": true,
+    "jsx": "react-jsx",
+    "strict": true,
+    "noUnusedLocals": true,
+    "noUnusedParameters": true,
+    "noFallthroughCasesInSwitch": true,
+    "types": ["vite/client"]
+  },
+  "include": ["src", "vite.config.ts"]
+ succeeded in 50ms:
+import { useEffect, useRef, useState, type DragEvent } from "react";
+
+import { Card } from "../../../shared/ui/Card";
+import { Button } from "../../../shared/ui/Button";
+import { Input } from "../../../shared/ui/Input";
+import { PREDEFINED_AI_ACTIONS, useEditorStore, type ActionModel, type DocumentModel, type SuggestionOutputModel } from "../model";
+import { MarkdownEditor } from "../components/MarkdownEditor";
+import { MarkdownPreview } from "../ui/MarkdownPreview";
+import { requestProviderCompletion } from "../../ai/lib/providerClient";
+import { buildActionPrompt } from "../../ai/lib/promptBuilder";
+import { isProviderSettingsConfigured } from "../../ai/model/providerSettings";
+import { useProviderSettingsStore } from "../../ai/model/providerSettingsStore";
+import type { ActionScope } from "../model";
+
+export function EditorHomePage(): JSX.Element {
+  const document = useEditorStore((state) => state.document);
+  const lastError = useEditorStore((state) => state.lastError);
+  const updateBlockTitle = useEditorStore((state) => state.updateBlockTitle);
+  const updateBlockMarkdown = useEditorStore((state) => state.updateBlockMarkdown);
+  const addBlock = useEditorStore((state) => state.addBlock);
+ succeeded in 50ms:
+    }
+
+    const handlePointerDown = (event: MouseEvent): void => {
+      if (!menuRef.current?.contains(event.target as Node)) {
+        onCloseMenu();
+      }
+    };
+
+    const handleEscape = (event: KeyboardEvent): void => {
+      if (event.key === "Escape") {
+        onCloseMenu();
+      }
+    };
+
+    document.addEventListener("mousedown", handlePointerDown);
+    document.addEventListener("keydown", handleEscape);
+
+    return () => {
+      document.removeEventListener("mousedown", handlePointerDown);
+      document.removeEventListener("keydown", handleEscape);
+ succeeded in 50ms:
+promptBuilder.js
+promptBuilder.test.ts
+promptBuilder.ts
+providerClient.js
+providerClient.ts
+ succeeded in 52ms:
+import type { ActionModel, BlockModel, SuggestionOutputModel } from "../../editor/model";
+
+export type BuildActionPromptInput = {
+  action: ActionModel;
+  suggestion: SuggestionOutputModel;
+  blocks: BlockModel[];
+};
+
+export type BuiltActionPrompt = {
+  systemPrompt: string;
+  userPrompt: string;
+};
+
+export function buildActionPrompt(input: BuildActionPromptInput): BuiltActionPrompt {
+  const sourceTitle = input.suggestion.sourceBlockSnapshot.title || `Block ${input.suggestion.sourceBlockSnapshot.order + 1}`;
+  const sourceContent = input.suggestion.sourceBlockSnapshot.markdown.trim() || "(no block content)";
+  const documentContent = formatDocumentContext(input.blocks);
+  const description = input.action.description?.trim() || "Review and improve this requirements content.";
+
+  const userPrompt =
+
+thinking
+**Planning targeted JS patching**
+exec
+/usr/bin/zsh -lc "sed -n '1,260p' src/features/ai/lib/promptBuilder.js" in /home/jackson/openclaw/SpecComposerexec
+/usr/bin/zsh -lc "sed -n '1,260p' src/features/editor/pages/EditorHomePage.js" in /home/jackson/openclaw/SpecComposerexec
+/usr/bin/zsh -lc "sed -n '260,520p' src/features/editor/pages/EditorHomePage.js" in /home/jackson/openclaw/SpecComposer succeeded in 50ms:
+export function buildActionPrompt(input) {
+    const sourceTitle = input.suggestion.sourceBlockSnapshot.title || `Block ${input.suggestion.sourceBlockSnapshot.order + 1}`;
+    const sourceContent = input.suggestion.sourceBlockSnapshot.markdown.trim() || "(no block content)";
+    const description = input.action.description?.trim() || "Review and improve this requirements content.";
+    const documentContext = input.suggestion.scope === "document"
+        ? formatDocumentContext(input.blocks)
+        : "Document context is disabled for this run. Use only the source block.";
+    const userPrompt = [
+        `Action: ${input.action.name}`,
+        `Action guidance: ${description}`,
+        `Scope: ${input.suggestion.scope === "document" ? "document" : "block"}`,
+        "",
+        `Source block title: ${sourceTitle}`,
+        "Source block markdown:",
+        sourceContent,
+        "",
+        "Document blocks:",
+        documentContext,
+        "",
+        "Return concise markdown suggestions only. Do not include XML, JSON, or code fences unless required by the content.",
+ succeeded in 51ms:
+import { jsx as _jsx, jsxs as _jsxs } from "react/jsx-runtime";
+import { useEffect, useRef, useState } from "react";
+import { Card } from "../../../shared/ui/Card";
+import { Button } from "../../../shared/ui/Button";
+import { Input } from "../../../shared/ui/Input";
+import { PREDEFINED_AI_ACTIONS, useEditorStore } from "../model";
+import { MarkdownEditor } from "../components/MarkdownEditor";
+import { MarkdownPreview } from "../ui/MarkdownPreview";
+import { requestProviderCompletion } from "../../ai/lib/providerClient";
+import { buildActionPrompt } from "../../ai/lib/promptBuilder";
+import { isProviderSettingsConfigured } from "../../ai/model/providerSettings";
+import { useProviderSettingsStore } from "../../ai/model/providerSettingsStore";
+export function EditorHomePage() {
+    const document = useEditorStore((state) => state.document);
+    const lastError = useEditorStore((state) => state.lastError);
+    const updateBlockTitle = useEditorStore((state) => state.updateBlockTitle);
+    const updateBlockMarkdown = useEditorStore((state) => state.updateBlockMarkdown);
+    const addBlock = useEditorStore((state) => state.addBlock);
+    const duplicateBlock = useEditorStore((state) => state.duplicateBlock);
+    const deleteBlock = useEditorStore((state) => state.deleteBlock);
+ succeeded in 51ms:
+function getBlockOrderById(blocks, blockId) {
+    const blockOrder = blocks.findIndex((block) => block.id === blockId);
+    return blockOrder < 0 ? 0 : blockOrder;
+}
+function GlobeIcon() {
+    return (_jsxs("svg", { "aria-hidden": "true", className: "h-3 w-3", viewBox: "0 0 20 20", fill: "none", xmlns: "http://www.w3.org/2000/svg", children: [_jsx("circle", { cx: "10", cy: "10", r: "7.25", stroke: "currentColor", strokeWidth: "1.5" }), _jsx("path", { d: "M2.75 10H17.25M10 2.75C11.97 4.66 13.1 7.25 13.1 10C13.1 12.75 11.97 15.34 10 17.25C8.03 15.34 6.9 12.75 6.9 10C6.9 7.25 8.03 4.66 10 2.75Z", stroke: "currentColor", strokeWidth: "1.5" })] }));
+}
+
+thinking
+**Planning targeted JS patching**
+exec
+/usr/bin/zsh -lc "cat > /tmp/t9_prompt_js.patch <<'PATCH'
+*** Begin Patch
+*** Update File: src/features/ai/lib/promptBuilder.js
+@@
+ export function buildActionPrompt(input) {
+     const sourceTitle = input.suggestion.sourceBlockSnapshot.title || "'`Block ${input.suggestion.sourceBlockSnapshot.order + 1}`;
+     const sourceContent = input.suggestion.sourceBlockSnapshot.markdown.trim() || "(no block content)";
++    const documentContent = formatDocumentContext(input.blocks);
+     const description = input.action.description?.trim() || "Review and improve this requirements content.";
+-    const documentContext = input.suggestion.scope === "document"
+-        ? formatDocumentContext(input.blocks)
+-        : "Document context is disabled for this run. Use only the source block.";
+-    const userPrompt = [
+-        `Action: ${input.action.name}`,
+-        `Action guidance: ${description}`,
+-        `Scope: ${input.suggestion.scope === "document" ? "document" : "block"}`,
+-        "",
+-        `Source block title: ${sourceTitle}`,
+-        "Source block markdown:",
+-        sourceContent,
+-        "",
+-        "Document blocks:",
+-        documentContext,
+-        "",
+-        "Return concise markdown suggestions only. Do not include XML, JSON, or code fences unless required by the content.",
+-    ].join("'"\\n\");
++    const userPrompt = input.action.type === \"custom\" && input.action.promptTemplate
++        ? buildCustomPrompt(input.action, sourceTitle, sourceContent, documentContent, input.suggestion.scope)
++        : buildPredefinedPrompt(input.action, sourceTitle, sourceContent, documentContent, description, input.suggestion.scope);
+     return {
+         systemPrompt: \"You are an expert product requirements editor. Provide practical, specific markdown suggestions.\",
+         userPrompt,
+     };
+ }
++function buildCustomPrompt(action, sourceTitle, sourceContent, documentContent, scope) {
++    const template = action.promptTemplate?.trim() || \"{{block_content}}\";
++    const templateContext = {
++        block_content: sourceContent,
++        document_content: scope === \"document\" ? documentContent : \"(document context unavailable in block scope)\",
++    };
++    const renderedPrompt = renderPromptTemplate(template, templateContext);
++    return [
++        "'`Action: ${action.name}`,
++        `Scope: ${scope}`,
++        `Source block title: ${sourceTitle}`,
++        "",
++        renderedPrompt,
++        "",
++        "Return concise markdown suggestions only. Do not include XML, JSON, or code fences unless required by the content.",
++    ].join("'"\\n\");
++}
++function buildPredefinedPrompt(action, sourceTitle, sourceContent, documentContent, description, scope) {
++    if (scope === \"document\") {
++        return [
++            "'`Action: ${action.name}`,
++            `Action guidance: ${description}`,
++            "Scope: document",
++            "",
++            `Source block title: ${sourceTitle}`,
++            "Source block markdown:",
++            sourceContent,
++            "",
++            "Document blocks:",
++            documentContent,
++            "",
++            "Use document context for cross-block references and conflict detection.",
++            "Return concise markdown suggestions only. Do not include XML, JSON, or code fences unless required by the content.",
++        ].join("'"\\n\");
++    }
++    return [
++        "'`Action: ${action.name}`,
++        `Action guidance: ${description}`,
++        "Scope: block",
++        "",
++        `Source block title: ${sourceTitle}`,
++        "Source block markdown:",
++        sourceContent,
++        "",
++        "Use only the source block. Do not assume document context.",
++        "Return concise markdown suggestions only. Do not include XML, JSON, or code fences unless required by the content.",
++    ].join("'"\\n\");
++}
++function renderPromptTemplate(template, context) {
++    return template.replace(/\\{\\{\\s*([a-z_]+)\\s*\\}\\}/gi, (match, key) => {
++        const normalizedKey = String(key).toLowerCase();
++        return context[normalizedKey] ?? match;
++    });
++}
+ function formatDocumentContext(blocks) {
+*** End Patch
+PATCH
+apply_patch < /tmp/t9_prompt_js.patch" in /home/jackson/openclaw/SpecComposer succeeded in 51ms:
+Success. Updated the following files:
+M src/features/ai/lib/promptBuilder.js
+
+thinking
+**Patching editor state and scope handling**
+exec
+/usr/bin/zsh -lc "cat > /tmp/t9_editor_js.patch <<'PATCH'
+*** Begin Patch
+*** Update File: src/features/editor/pages/EditorHomePage.js
+@@
+     const [draggedBlockId, setDraggedBlockId] = useState(null);
+     const [dropTargetBlockId, setDropTargetBlockId] = useState(null);
+     const [openActionMenuBlockId, setOpenActionMenuBlockId] = useState(null);
++    const [selectedActionScope, setSelectedActionScope] = useState(\"block\");
+     const [copiedSuggestionId, setCopiedSuggestionId] = useState(null);
+@@
+-    const handleActionSelect = (targetBlockId, action) => {
++    const handleActionSelect = (targetBlockId, action, scope) => {
+         createSuggestionRun({
+             blockId: targetBlockId,
+             actionId: action.id,
+-            scope: action.scope,
++            scope,
+         });
+         setOpenActionMenuBlockId(null);
+     };
+@@
+-                    return (_jsxs(\"div\", { children: [_jsx(BlockEditorCard, { blockId: block.id, order: block.order, title: block.title, markdown: block.markdown, isCollapsed: block.isCollapsed, isDragActive: dropTargetBlockId === block.id && draggedBlockId "'!== block.id, isFirst: isFirst, isLast: isLast, disableDelete: disableDelete, onDragStart: handleDragStart, onDragOver: handleDragOver, onDrop: handleDrop, onDragEnd: handleDragEnd, onToggleCollapsed: setBlockCollapsed, onMoveUp: moveBlockUp, onMoveDown: moveBlockDown, onAddBelow: addBlock, onDuplicate: duplicateBlock, onDelete: deleteBlock, onTitleCommit: updateBlockTitle, onMarkdownChange: updateBlockMarkdown }), _jsx(BlockSuggestionList, { blockOrder: index, suggestions: document.suggestions.filter((suggestion) => suggestion.sourceBlockId === block.id && suggestion.status !== "dismissed"), copiedSuggestionId: copiedSuggestionId, onDismissSuggestion: dismissSuggestionRun, onToggleSuggestionCollapsed: setSuggestionPanelCollapsed, onCopySuggestion: handleCopySuggestion }), isLast ? null : (_jsx(BetweenBlockAiTrigger, { sourceBlockId: block.id, sourceBlockOrder: index, isMenuOpen: openActionMenuBlockId === block.id, actions: availableActions, onOpenMenu: setOpenActionMenuBlockId, onCloseMenu: () => setOpenActionMenuBlockId(null), onActionSelect: handleActionSelect }))] }, block.id));
++                    return (_jsxs("div", { children: [_jsx(BlockEditorCard, { blockId: block.id, order: block.order, title: block.title, markdown: block.markdown, isCollapsed: block.isCollapsed, isDragActive: dropTargetBlockId === block.id && draggedBlockId !== block.id, isFirst: isFirst, isLast: isLast, disableDelete: disableDelete, onDragStart: handleDragStart, onDragOver: handleDragOver, onDrop: handleDrop, onDragEnd: handleDragEnd, onToggleCollapsed: setBlockCollapsed, onMoveUp: moveBlockUp, onMoveDown: moveBlockDown, onAddBelow: addBlock, onDuplicate: duplicateBlock, onDelete: deleteBlock, onTitleCommit: updateBlockTitle, onMarkdownChange: updateBlockMarkdown }), _jsx(BlockSuggestionList, { blockOrder: index, suggestions: document.suggestions.filter((suggestion) => suggestion.sourceBlockId === block.id && suggestion.status !== "dismissed"), copiedSuggestionId: copiedSuggestionId, onDismissSuggestion: dismissSuggestionRun, onToggleSuggestionCollapsed: setSuggestionPanelCollapsed, onCopySuggestion: handleCopySuggestion }), isLast ? null : (_jsx(BetweenBlockAiTrigger, { sourceBlockId: block.id, sourceBlockOrder: index, isMenuOpen: openActionMenuBlockId === block.id, actions: availableActions, selectedScope: selectedActionScope, onScopeChange: setSelectedActionScope, onOpenMenu: setOpenActionMenuBlockId, onCloseMenu: () => setOpenActionMenuBlockId(null), onActionSelect: handleActionSelect }))] }, block.id));
+                 }) }), _jsx("div", { className: "flex justify-end", children: _jsx(Button, { onClick: () => addBlock(), children: "Add Block" }) })] }));
+ }
+@@
+-function BetweenBlockAiTrigger({ sourceBlockId, sourceBlockOrder, isMenuOpen, actions, onOpenMenu, onCloseMenu, onActionSelect, }) {
++function BetweenBlockAiTrigger({ sourceBlockId, sourceBlockOrder, isMenuOpen, actions, selectedScope, onScopeChange, onOpenMenu, onCloseMenu, onActionSelect, }) {
+@@
+-    return (_jsxs("div", { className: "group relative flex h-10 items-center justify-center", "aria-label": `AI actions after block ${sourceBlockOrder + 1}`, ref: menuRef, children: [_jsx("div", { className: "h-px w-full bg-zinc-200" }), _jsx(Button, { "aria-expanded": isMenuOpen, "aria-haspopup": "menu", "aria-label": `Open AI actions between block ${sourceBlockOrder + 1} and block ${sourceBlockOrder + 2}`, className: `absolute rounded-full border border-teal-200 bg-white px-3 py-1 text-xs font-semibold uppercase tracking-wide text-teal-700 shadow-sm ring-teal-500/40 transition ${isMenuOpen ? "opacity-100" : "opacity-0 group-hover:opacity-100 group-focus-within:opacity-100"}`, variant: "ghost", onClick: () => (isMenuOpen ? onCloseMenu() : onOpenMenu(sourceBlockId)), children: "+ AI" }), isMenuOpen ? (_jsxs("div", { className: "absolute left-1/2 top-8 z-20 w-[min(34rem,calc(100vw-2.5rem))] -translate-x-1/2 rounded-xl border border-zinc-200 bg-white p-2 shadow-panel", role: "menu", children: [_jsxs("p", { className: "px-2 pb-2 text-xs font-medium uppercase tracking-wide text-zinc-500", children: ["Run action for block ", sourceBlockOrder + 1] }), _jsx("ul", { className: "space-y-1", children: actions.map((action) => (_jsx("li", { children: _jsxs("button", { className: "flex w-full items-start justify-between gap-3 rounded-lg border border-transparent px-3 py-2 text-left hover:border-zinc-200 hover:bg-zinc-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40", role: "menuitem", onClick: () => onActionSelect(sourceBlockId, action), children: [_jsxs("span", { children: [_jsx("span", { className: "text-sm font-medium text-zinc-900", children: action.name }), _jsx("span", { className: "mt-1 block text-xs text-zinc-600", children: action.description })] }), action.scope === "document" ? (_jsxs("span", { className: "inline-flex items-center gap-1 rounded-full bg-sky-100 px-2 py-1 text-[11px] font-semibold text-sky-900", children: [_jsx(GlobeIcon, {}), "Document"] })) : (_jsx("span", { className: "rounded-full bg-zinc-100 px-2 py-1 text-[11px] font-semibold text-zinc-700", children: "Block" }))] }) }, action.id))) })] })) : null] }));
++    return (_jsxs("div", { className: "group relative flex h-10 items-center justify-center", "aria-label": `AI actions after block ${sourceBlockOrder + 1}`, ref: menuRef, children: [_jsx("div", { className: "h-px w-full bg-zinc-200" }), _jsx(Button, { "aria-expanded": isMenuOpen, "aria-haspopup": "menu", "aria-label": `Open AI actions between block ${sourceBlockOrder + 1} and block ${sourceBlockOrder + 2}`, className: `absolute rounded-full border border-teal-200 bg-white px-3 py-1 text-xs font-semibold uppercase tracking-wide text-teal-700 shadow-sm ring-teal-500/40 transition ${isMenuOpen ? "opacity-100" : "opacity-0 group-hover:opacity-100 group-focus-within:opacity-100"}`, variant: "ghost", onClick: () => (isMenuOpen ? onCloseMenu() : onOpenMenu(sourceBlockId)), children: "+ AI" }), isMenuOpen ? (_jsxs("div", { className: "absolute left-1/2 top-8 z-20 w-[min(34rem,calc(100vw-2.5rem))] -translate-x-1/2 rounded-xl border border-zinc-200 bg-white p-2 shadow-panel", role: "menu", children: [_jsxs("p", { className: "px-2 pb-2 text-xs font-medium uppercase tracking-wide text-zinc-500", children: ["Run action for block ", sourceBlockOrder + 1] }), _jsxs("div", { className: "mb-2 flex items-center justify-between rounded-lg border border-zinc-200 bg-zinc-50 px-3 py-2", children: [_jsx("span", { className: "text-xs font-medium uppercase tracking-wide text-zinc-600", children: "Scope" }), _jsxs("div", { className: "flex items-center gap-1", children: [_jsx("button", { type: "button", className: `rounded-full px-2 py-1 text-xs font-semibold ${selectedScope === "block" ? "bg-zinc-900 text-white" : "bg-white text-zinc-700"}`, "aria-label": "Select block scope", onClick: () => onScopeChange("block"), children: "Block" }), _jsx("button", { type: "button", className: `rounded-full px-2 py-1 text-xs font-semibold ${selectedScope === "document" ? "bg-zinc-900 text-white" : "bg-white text-zinc-700"}`, "aria-label": "Select document scope", onClick: () => onScopeChange("document"), children: "Document" })] })] }), _jsx("ul", { className: "space-y-1", children: actions.map((action) => (_jsx("li", { children: _jsxs("button", { className: "flex w-full items-start justify-between gap-3 rounded-lg border border-transparent px-3 py-2 text-left hover:border-zinc-200 hover:bg-zinc-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40", role: "menuitem", onClick: () => onActionSelect(sourceBlockId, action, selectedScope), children: [_jsxs("span", { children: [_jsx("span", { className: "text-sm font-medium text-zinc-900", children: action.name }), _jsx("span", { className: "mt-1 block text-xs text-zinc-600", children: action.description })] }), action.scope === "document" ? (_jsxs("span", { className: "inline-flex items-center gap-1 rounded-full bg-sky-100 px-2 py-1 text-[11px] font-semibold text-sky-900", children: [_jsx(GlobeIcon, {}), "Document"] })) : (_jsx("span", { className: "rounded-full bg-zinc-100 px-2 py-1 text-[11px] font-semibold text-zinc-700", children: "Block" }))] }) }, action.id))) })] })) : null] }));
+ }
+*** End Patch
+PATCH
+apply_patch < /tmp/t9_editor_js.patch' in /home/jackson/openclaw/SpecComposer succeeded in 51ms:
+Success. Updated the following files:
+M src/features/editor/pages/EditorHomePage.js
+
+thinking
+**Running targeted tests on prompt builder**
+exec
+/usr/bin/zsh -lc 'npm test -- src/features/ai/lib/promptBuilder.test.ts src/features/editor/pages/EditorHomePage.test.tsx' in /home/jackson/openclaw/SpecComposer succeeded in 1.76s:
+
+ RUN  v2.1.9 /home/jackson/openclaw/SpecComposer
+
+ ✓ src/features/ai/lib/promptBuilder.test.ts (3 tests) 4ms
+ ✓ src/features/editor/pages/EditorHomePage.test.tsx (7 tests) 879ms
+   ✓ EditorHomePage AI between-block trigger > renders suggestion lifecycle with loading, copy-all, collapse, and dismiss controls 664ms
+
+ Test Files  2 passed (2)
+      Tests  10 passed (10)
+   Start at  20:40:25
+   Duration  1.52s (transform 76ms, setup 0ms, collect 179ms, tests 882ms, environment 216ms, prepare 192ms)
+
+
+thinking
+**Running full tests**
+codex
+The targeted failures are resolved. I’m running the full suite now to confirm there are no regressions across the duplicated `.ts` and `.js` test paths in this repo.
+exec
+/usr/bin/zsh -lc 'npm test' in /home/jackson/openclaw/SpecComposer exited 1 in 2.40s:
+
+ RUN  v2.1.9 /home/jackson/openclaw/SpecComposer
+
+ ✓ src/features/editor/model/documentModels.test.js (17 tests) 20ms
+ ✓ src/features/editor/model/documentModels.test.ts (17 tests) 24ms
+ ✓ src/features/editor/lib/markdownPreview.test.js (3 tests) 6ms
+ ✓ src/features/editor/lib/markdownPreview.test.ts (3 tests) 6ms
+ ✓ src/features/editor/model/editorStore.test.ts (9 tests) 16ms
+ ✓ src/features/editor/model/editorStore.test.js (9 tests) 22ms
+ ✓ src/features/ai/lib/promptBuilder.test.ts (3 tests) 5ms
+ ✓ src/features/ai/model/providerSettingsStore.test.ts (3 tests) 5ms
+ ✓ src/features/ai/model/providerSettingsStore.test.js (3 tests) 3ms
+stderr | src/app/layout/AppShell.test.js > AppShell > opens AI settings panel and saves provider configuration
+⚠️ React Router Future Flag Warning: React Router will begin wrapping state updates in `React.startTransition` in v7. You can use the `v7_startTransition` future flag to opt-in early. For more information, see https://reactrouter.com/v6/upgrading/future#v7_starttransition.
+⚠️ React Router Future Flag Warning: Relative route resolution within Splat routes is changing in v7. You can use the `v7_relativeSplatPath` future flag to opt-in early. For more information, see https://reactrouter.com/v6/upgrading/future#v7_relativesplatpath.
+
+ ✓ src/app/layout/AppShell.test.js (1 test) 134ms
+stderr | src/app/layout/AppShell.test.tsx > AppShell > opens AI settings panel and saves provider configuration
+⚠️ React Router Future Flag Warning: React Router will begin wrapping state updates in `React.startTransition` in v7. You can use the `v7_startTransition` future flag to opt-in early. For more information, see https://reactrouter.com/v6/upgrading/future#v7_starttransition.
+⚠️ React Router Future Flag Warning: Relative route resolution within Splat routes is changing in v7. You can use the `v7_relativeSplatPath` future flag to opt-in early. For more information, see https://reactrouter.com/v6/upgrading/future#v7_relativesplatpath.
+
+thinking
+**Mirroring JS test updates**
+exec
+/usr/bin/zsh -lc "sed -n '1,240p' src/features/editor/pages/EditorHomePage.test.js" in /home/jackson/openclaw/SpecComposer succeeded in 51ms:
+import { jsx as _jsx } from "react/jsx-runtime";
+/** @vitest-environment jsdom */
+import "@testing-library/jest-dom/vitest";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { createBlock, createDocument } from "../model";
+import { useEditorStore } from "../model/editorStore";
+import { EditorHomePage } from "./EditorHomePage";
+function resetEditorStore() {
+    useEditorStore.setState({
+        document: createDocument({
+            title: "Untitled Spec",
+            blocks: [
+                createBlock({ id: "intro", order: 0, title: "Introduction", markdown: "Top level overview" }),
+                createBlock({ id: "details", order: 1, title: "Details", markdown: "Detailed requirements" }),
+            ],
+        }),
+        lastError: undefined,
+    });
+}
+
+thinking
+**Adding explicit JS test**
+exec
+/usr/bin/zsh -lc "cat > /tmp/t9_editor_test_js.patch <<'PATCH'
+*** Begin Patch
+*** Update File: src/features/editor/pages/EditorHomePage.test.js
+@@
+         fireEvent.click(screen.getByRole(\"button\", { name: \"Open AI actions between block 1 and block 2\" }));
+         expect(screen.getByRole(\"menu\")).toBeInTheDocument();
+         expect(screen.getByText(\"Stakeholder Review\")).toBeInTheDocument();
+-        expect(screen.getAllByText(\"Document\")).toHaveLength(2);
++        expect(screen.getAllByText(\"Document\", { selector: \"span\" })).toHaveLength(2);
+     });
+@@
+         expect(useEditorStore.getState().pendingActionTarget).toEqual({
+             blockId: \"block_1\",
+             actionId: \"gap-hunter\",
+             scope: \"block\",
+         });
+     });
++    it(\"runs actions with explicit document scope when selected\", () => {
++        render(_jsx(EditorHomePage, {}));
++        fireEvent.click(screen.getByRole(\"button\", { name: \"Open AI actions between block 1 and block 2\" }));
++        fireEvent.click(screen.getByRole(\"button\", { name: \"Select document scope\" }));
++        fireEvent.click(screen.getByRole(\"menuitem\", { name: /Gap Hunter/i }));
++        expect(useEditorStore.getState().pendingActionTarget).toEqual({
++            blockId: \"block_1\",
++            actionId: \"gap-hunter\",
++            scope: \"document\",
++        });
++    });
+*** End Patch
+PATCH
+apply_patch < /tmp/t9_editor_test_js.patch" in /home/jackson/openclaw/SpecComposer succeeded in 51ms:
+Success. Updated the following files:
+M src/features/editor/pages/EditorHomePage.test.js
+
+thinking
+**Running full test suite**
+exec
+/usr/bin/zsh -lc 'npm test' in /home/jackson/openclaw/SpecComposer succeeded in 2.43s:
+
+ RUN  v2.1.9 /home/jackson/openclaw/SpecComposer
+
+ ✓ src/features/editor/lib/markdownPreview.test.js (3 tests) 7ms
+ ✓ src/features/editor/lib/markdownPreview.test.ts (3 tests) 5ms
+ ✓ src/features/editor/model/documentModels.test.js (17 tests) 18ms
+ ✓ src/features/editor/model/documentModels.test.ts (17 tests) 22ms
+ ✓ src/features/editor/model/editorStore.test.ts (9 tests) 8ms
+ ✓ src/features/editor/model/editorStore.test.js (9 tests) 12ms
+ ✓ src/features/ai/lib/promptBuilder.test.ts (3 tests) 5ms
+ ✓ src/features/ai/model/providerSettingsStore.test.js (3 tests) 5ms
+ ✓ src/features/ai/model/providerSettingsStore.test.ts (3 tests) 6ms
+ ✓ src/features/editor/components/MarkdownEditor.test.tsx (2 tests) 80ms
+ ✓ src/features/editor/components/MarkdownEditor.test.js (2 tests) 116ms
+stderr | src/app/layout/AppShell.test.js > AppShell > opens AI settings panel and saves provider configuration
+⚠️ React Router Future Flag Warning: React Router will begin wrapping state updates in `React.startTransition` in v7. You can use the `v7_startTransition` future flag to opt-in early. For more information, see https://reactrouter.com/v6/upgrading/future#v7_starttransition.
+⚠️ React Router Future Flag Warning: Relative route resolution within Splat routes is changing in v7. You can use the `v7_relativeSplatPath` future flag to opt-in early. For more information, see https://reactrouter.com/v6/upgrading/future#v7_relativesplatpath.
+
+ ✓ src/app/layout/AppShell.test.js (1 test) 124ms
+stderr | src/app/layout/AppShell.test.tsx > AppShell > opens AI settings panel and saves provider configuration
+
+thinking
+**Running typecheck for errors**
+exec
+/usr/bin/zsh -lc 'npm run typecheck' in /home/jackson/openclaw/SpecComposer succeeded in 1.17s:
+
+> spec-composer@0.1.0 typecheck
+> tsc --noEmit
+
+codex
+Implemented T9 end-to-end: AI execution now uses explicit run scope selection and scope-aware prompt construction.
+
+### What changed
+- Added explicit scope selector (`Block` / `Document`) in the between-block AI menu, and wired selected scope into `createSuggestionRun` instead of always using action default scope.
+- Updated prompt building to enforce scope-aware context:
+  - `block` runs only include source block context.
+  - `document` runs include full document context.
+- Added custom prompt-template rendering support for `{{block_content}}` and `{{document_content}}` with scope-safe substitution.
+- Kept provider dispatch path wired through existing OpenAI/Anthropic client execution.
+
+### Files updated
+- [promptBuilder.ts](/home/jackson/openclaw/SpecComposer/src/features/ai/lib/promptBuilder.ts)
+- [promptBuilder.js](/home/jackson/openclaw/SpecComposer/src/features/ai/lib/promptBuilder.js)
+- [EditorHomePage.tsx](/home/jackson/openclaw/SpecComposer/src/features/editor/pages/EditorHomePage.tsx)
+- [EditorHomePage.js](/home/jackson/openclaw/SpecComposer/src/features/editor/pages/EditorHomePage.js)
+- [EditorHomePage.test.tsx](/home/jackson/openclaw/SpecComposer/src/features/editor/pages/EditorHomePage.test.tsx)
+- [EditorHomePage.test.js](/home/jackson/openclaw/SpecComposer/src/features/editor/pages/EditorHomePage.test.js)
+- [promptBuilder.test.ts](/home/jackson/openclaw/SpecComposer/src/features/ai/lib/promptBuilder.test.ts)
+
+### Validation run
+- `npm test` ✅ (87 passed)
+- `npm run typecheck` ✅
+
+<promise>COMPLETE</promise>
+tokens used
+159,708
+

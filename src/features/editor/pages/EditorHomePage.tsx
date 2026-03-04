@@ -10,6 +10,7 @@ import { requestProviderCompletion } from "../../ai/lib/providerClient";
 import { buildActionPrompt } from "../../ai/lib/promptBuilder";
 import { isProviderSettingsConfigured } from "../../ai/model/providerSettings";
 import { useProviderSettingsStore } from "../../ai/model/providerSettingsStore";
+import type { ActionScope } from "../model";
 
 export function EditorHomePage(): JSX.Element {
   const document = useEditorStore((state) => state.document);
@@ -34,6 +35,7 @@ export function EditorHomePage(): JSX.Element {
   const [draggedBlockId, setDraggedBlockId] = useState<string | null>(null);
   const [dropTargetBlockId, setDropTargetBlockId] = useState<string | null>(null);
   const [openActionMenuBlockId, setOpenActionMenuBlockId] = useState<string | null>(null);
+  const [selectedActionScope, setSelectedActionScope] = useState<ActionScope>("block");
   const [copiedSuggestionId, setCopiedSuggestionId] = useState<string | null>(null);
   const completionTimerMapRef = useRef<Record<string, number>>({});
 
@@ -77,11 +79,11 @@ export function EditorHomePage(): JSX.Element {
     setDropTargetBlockId(null);
   };
 
-  const handleActionSelect = (targetBlockId: string, action: ActionModel): void => {
+  const handleActionSelect = (targetBlockId: string, action: ActionModel, scope: ActionScope): void => {
     createSuggestionRun({
       blockId: targetBlockId,
       actionId: action.id,
-      scope: action.scope,
+      scope,
     });
     setOpenActionMenuBlockId(null);
   };
@@ -216,6 +218,8 @@ export function EditorHomePage(): JSX.Element {
                   sourceBlockOrder={index}
                   isMenuOpen={openActionMenuBlockId === block.id}
                   actions={availableActions}
+                  selectedScope={selectedActionScope}
+                  onScopeChange={setSelectedActionScope}
                   onOpenMenu={setOpenActionMenuBlockId}
                   onCloseMenu={() => setOpenActionMenuBlockId(null)}
                   onActionSelect={handleActionSelect}
@@ -370,9 +374,11 @@ type BetweenBlockAiTriggerProps = {
   sourceBlockOrder: number;
   isMenuOpen: boolean;
   actions: ActionModel[];
+  selectedScope: ActionScope;
+  onScopeChange: (scope: ActionScope) => void;
   onOpenMenu: (sourceBlockId: string) => void;
   onCloseMenu: () => void;
-  onActionSelect: (sourceBlockId: string, action: ActionModel) => void;
+  onActionSelect: (sourceBlockId: string, action: ActionModel, scope: ActionScope) => void;
 };
 
 function BetweenBlockAiTrigger({
@@ -380,6 +386,8 @@ function BetweenBlockAiTrigger({
   sourceBlockOrder,
   isMenuOpen,
   actions,
+  selectedScope,
+  onScopeChange,
   onOpenMenu,
   onCloseMenu,
   onActionSelect,
@@ -439,13 +447,38 @@ function BetweenBlockAiTrigger({
           <p className="px-2 pb-2 text-xs font-medium uppercase tracking-wide text-zinc-500">
             Run action for block {sourceBlockOrder + 1}
           </p>
+          <div className="mb-2 flex items-center justify-between rounded-lg border border-zinc-200 bg-zinc-50 px-3 py-2">
+            <span className="text-xs font-medium uppercase tracking-wide text-zinc-600">Scope</span>
+            <div className="flex items-center gap-1">
+              <button
+                type="button"
+                className={`rounded-full px-2 py-1 text-xs font-semibold ${
+                  selectedScope === "block" ? "bg-zinc-900 text-white" : "bg-white text-zinc-700"
+                }`}
+                aria-label="Select block scope"
+                onClick={() => onScopeChange("block")}
+              >
+                Block
+              </button>
+              <button
+                type="button"
+                className={`rounded-full px-2 py-1 text-xs font-semibold ${
+                  selectedScope === "document" ? "bg-zinc-900 text-white" : "bg-white text-zinc-700"
+                }`}
+                aria-label="Select document scope"
+                onClick={() => onScopeChange("document")}
+              >
+                Document
+              </button>
+            </div>
+          </div>
           <ul className="space-y-1">
             {actions.map((action) => (
               <li key={action.id}>
                 <button
                   className="flex w-full items-start justify-between gap-3 rounded-lg border border-transparent px-3 py-2 text-left hover:border-zinc-200 hover:bg-zinc-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40"
                   role="menuitem"
-                  onClick={() => onActionSelect(sourceBlockId, action)}
+                  onClick={() => onActionSelect(sourceBlockId, action, selectedScope)}
                 >
                   <span>
                     <span className="text-sm font-medium text-zinc-900">{action.name}</span>

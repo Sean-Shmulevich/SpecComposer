@@ -2,7 +2,7 @@
   "version": 1,
   "prd_path": "/home/jackson/openclaw/SpecComposer/PRD.md",
   "created_at": "2026-03-04T17:44:24.438490380Z",
-  "updated_at": "2026-03-04T18:35:43.703501973Z",
+  "updated_at": "2026-03-04T18:41:17.909443648Z",
   "tasks": [
     {
       "id": "T1",
@@ -96,11 +96,12 @@
       "title": "Wire AI execution and scope-aware prompting",
       "description": "Implement prompt construction and API dispatch for block-scoped and document-scoped runs. Pass either block content or full document context based on explicit scope selection.",
       "priority": 9,
-      "status": "pending",
+      "status": "complete",
       "depends_on": [
         "T7",
         "T8"
-      ]
+      ],
+      "completed_at": "2026-03-04T18:41:17.909443321Z"
     },
     {
       "id": "T10",
