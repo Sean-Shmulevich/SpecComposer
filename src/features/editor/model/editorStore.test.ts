@@ -49,6 +49,27 @@ describe("editorStore", () => {
     expect(blocks.map((block) => block.order)).toEqual([0, 1, 2]);
   });
 
+  it("supports direct index reordering and persisted collapse state", () => {
+    useEditorStore.getState().addBlock("intro");
+    useEditorStore.getState().addBlock();
+
+    let blocks = useEditorStore.getState().document.blocks;
+    const firstId = blocks[0]?.id;
+    const middleId = blocks[1]?.id;
+    const lastId = blocks[2]?.id;
+
+    expect(firstId).toBeTruthy();
+    expect(middleId).toBeTruthy();
+    expect(lastId).toBeTruthy();
+
+    useEditorStore.getState().moveBlockToIndex(firstId!, 2);
+    useEditorStore.getState().setBlockCollapsed(lastId!, true);
+
+    blocks = useEditorStore.getState().document.blocks;
+    expect(blocks.map((block) => block.id)).toEqual([middleId, lastId, firstId]);
+    expect(blocks[1]?.isCollapsed).toBe(true);
+  });
+
   it("captures invalid operations as errors", () => {
     useEditorStore.getState().deleteBlock("intro");
 

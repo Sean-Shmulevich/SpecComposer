@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, type DragEvent } from "react";
 
 import { Card } from "../../../shared/ui/Card";
 import { Button } from "../../../shared/ui/Button";
@@ -16,7 +16,43 @@ export function EditorHomePage(): JSX.Element {
   const deleteBlock = useEditorStore((state) => state.deleteBlock);
   const moveBlockUp = useEditorStore((state) => state.moveBlockUp);
   const moveBlockDown = useEditorStore((state) => state.moveBlockDown);
+  const moveBlockToIndex = useEditorStore((state) => state.moveBlockToIndex);
+  const setBlockCollapsed = useEditorStore((state) => state.setBlockCollapsed);
   const clearError = useEditorStore((state) => state.clearError);
+  const [draggedBlockId, setDraggedBlockId] = useState<string | null>(null);
+  const [dropTargetBlockId, setDropTargetBlockId] = useState<string | null>(null);
+
+  const handleDragStart = (event: DragEvent<HTMLElement>, blockId: string): void => {
+    event.dataTransfer.effectAllowed = "move";
+    event.dataTransfer.setData("text/plain", blockId);
+    setDraggedBlockId(blockId);
+  };
+
+  const handleDragOver = (event: DragEvent<HTMLElement>, blockId: string): void => {
+    event.preventDefault();
+    event.dataTransfer.dropEffect = "move";
+    setDropTargetBlockId(blockId);
+  };
+
+  const handleDrop = (event: DragEvent<HTMLElement>, targetIndex: number): void => {
+    event.preventDefault();
+
+    const draggedId = event.dataTransfer.getData("text/plain") || draggedBlockId;
+
+    if (!draggedId) {
+      setDropTargetBlockId(null);
+      return;
+    }
+
+    moveBlockToIndex(draggedId, targetIndex);
+    setDraggedBlockId(null);
+    setDropTargetBlockId(null);
+  };
+
+  const handleDragEnd = (): void => {
+    setDraggedBlockId(null);
+    setDropTargetBlockId(null);
+  };
 
   return (
     <div className="space-y-6">
@@ -51,9 +87,16 @@ export function EditorHomePage(): JSX.Element {
               order={block.order}
               title={block.title}
               markdown={block.markdown}
+              isCollapsed={block.isCollapsed}
+              isDragActive={dropTargetBlockId === block.id && draggedBlockId !== block.id}
               isFirst={isFirst}
               isLast={isLast}
               disableDelete={disableDelete}
+              onDragStart={handleDragStart}
+              onDragOver={handleDragOver}
+              onDrop={handleDrop}
+              onDragEnd={handleDragEnd}
+              onToggleCollapsed={setBlockCollapsed}
               onMoveUp={moveBlockUp}
               onMoveDown={moveBlockDown}
               onAddBelow={addBlock}
@@ -78,9 +121,16 @@ type BlockEditorCardProps = {
   order: number;
   title: string;
   markdown: string;
+  isCollapsed: boolean;
+  isDragActive: boolean;
   isFirst: boolean;
   isLast: boolean;
   disableDelete: boolean;
+  onDragStart: (event: DragEvent<HTMLElement>, blockId: string) => void;
+  onDragOver: (event: DragEvent<HTMLElement>, blockId: string) => void;
+  onDrop: (event: DragEvent<HTMLElement>, targetIndex: number) => void;
+  onDragEnd: () => void;
+  onToggleCollapsed: (blockId: string, isCollapsed: boolean) => void;
   onMoveUp: (blockId: string) => void;
   onMoveDown: (blockId: string) => void;
   onAddBelow: (blockId: string) => void;
@@ -95,9 +145,16 @@ function BlockEditorCard({
   order,
   title,
   markdown,
+  isCollapsed,
+  isDragActive,
   isFirst,
   isLast,
   disableDelete,
+  onDragStart,
+  onDragOver,
+  onDrop,
+  onDragEnd,
+  onToggleCollapsed,
   onMoveUp,
   onMoveDown,
   onAddBelow,
@@ -113,8 +170,26 @@ function BlockEditorCard({
   }, [title]);
 
   return (
-    <Card title={`Block ${order + 1}`} className="bg-white">
-      <div className="space-y-3">
+    <Card
+      title={`Block ${order + 1}`}
+      className={`bg-white transition-shadow ${isDragActive ? "ring-2 ring-accent/40" : ""}`}
+    >
+      <div className="space-y-3" onDragOver={(event) => onDragOver(event, blockId)} onDrop={(event) => onDrop(event, order)}>
+        <div className="flex items-center justify-end gap-2">
+          <Button
+            aria-label={`Drag block ${order + 1} to reorder`}
+            className="cursor-grab px-3 active:cursor-grabbing"
+            draggable
+            variant="ghost"
+            onDragStart={(event) => onDragStart(event, blockId)}
+            onDragEnd={onDragEnd}
+          >
+            Drag
+          </Button>
+          <Button variant="ghost" onClick={() => onToggleCollapsed(blockId, !isCollapsed)}>
+            {isCollapsed ? "Expand" : "Collapse"}
+          </Button>
+        </div>
         <Input
           aria-label={`Block ${order + 1} title`}
           placeholder="Block title (e.g. Functional Requirements)"
@@ -129,28 +204,32 @@ function BlockEditorCard({
             }
           }}
         />
-        <MarkdownEditor
-          blockLabel={`Block ${order + 1}`}
-          markdown={markdown}
-          onChange={(nextMarkdown) => onMarkdownChange(blockId, nextMarkdown)}
-        />
-        <div className="flex flex-wrap items-center justify-end gap-2">
-          <Button variant="ghost" disabled={isFirst} onClick={() => onMoveUp(blockId)}>
-            Move Up
-          </Button>
-          <Button variant="ghost" disabled={isLast} onClick={() => onMoveDown(blockId)}>
-            Move Down
-          </Button>
-          <Button variant="secondary" onClick={() => onAddBelow(blockId)}>
-            Add Below
-          </Button>
-          <Button variant="secondary" onClick={() => onDuplicate(blockId)}>
-            Duplicate
-          </Button>
-          <Button variant="ghost" disabled={disableDelete} onClick={() => onDelete(blockId)}>
-            Delete
-          </Button>
-        </div>
+        {isCollapsed ? null : (
+          <MarkdownEditor
+            blockLabel={`Block ${order + 1}`}
+            markdown={markdown}
+            onChange={(nextMarkdown) => onMarkdownChange(blockId, nextMarkdown)}
+          />
+        )}
+        {isCollapsed ? null : (
+          <div className="flex flex-wrap items-center justify-end gap-2">
+            <Button variant="ghost" disabled={isFirst} onClick={() => onMoveUp(blockId)}>
+              Move Up
+            </Button>
+            <Button variant="ghost" disabled={isLast} onClick={() => onMoveDown(blockId)}>
+              Move Down
+            </Button>
+            <Button variant="secondary" onClick={() => onAddBelow(blockId)}>
+              Add Below
+            </Button>
+            <Button variant="secondary" onClick={() => onDuplicate(blockId)}>
+              Duplicate
+            </Button>
+            <Button variant="ghost" disabled={disableDelete} onClick={() => onDelete(blockId)}>
+              Delete
+            </Button>
+          </div>
+        )}
       </div>
     </Card>
   );

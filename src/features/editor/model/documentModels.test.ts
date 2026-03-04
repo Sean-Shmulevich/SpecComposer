@@ -12,6 +12,7 @@ import {
   failSuggestion,
   insertBlockAt,
   moveBlockDownById,
+  moveBlockToIndexById,
   moveBlockUpById,
   reindexBlocks,
   removeBlockById,
@@ -190,6 +191,20 @@ describe("documentModels", () => {
     expect(moveBlockUpById(blocks, "a").map((block) => block.id)).toEqual(["a", "b", "c"]);
     expect(moveBlockDownById(blocks, "c").map((block) => block.id)).toEqual(["a", "b", "c"]);
     expect(() => moveBlockUpById(blocks, "missing")).toThrow(/Block not found/);
+  });
+
+  it("moves blocks to a specific index", () => {
+    const blocks = [
+      createBlock({ id: "a", order: 0 }),
+      createBlock({ id: "b", order: 1 }),
+      createBlock({ id: "c", order: 2 }),
+      createBlock({ id: "d", order: 3 }),
+    ];
+
+    expect(moveBlockToIndexById(blocks, "a", 3).map((block) => block.id)).toEqual(["b", "c", "d", "a"]);
+    expect(moveBlockToIndexById(blocks, "d", 0).map((block) => block.id)).toEqual(["d", "a", "b", "c"]);
+    expect(() => moveBlockToIndexById(blocks, "missing", 1)).toThrow(/Block not found/);
+    expect(() => moveBlockToIndexById(blocks, "a", -1)).toThrow(/Block index/);
   });
 
   it("sets suggestion collapsed state", () => {

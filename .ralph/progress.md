@@ -40,3 +40,9 @@ All tests are passing.
 **Task T4 complete** — Integrate Markdown editor with preview toggle
 
 (iteration 3)
+
+## 2026-03-04 18:09:03 UTC
+
+**Task T5 complete** — Add block collapse and drag reorder
+
+(iteration 6)

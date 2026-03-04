@@ -2,7 +2,7 @@
   "version": 1,
   "prd_path": "/home/jackson/openclaw/SpecComposer/PRD.md",
   "created_at": "2026-03-04T17:44:24.438490380Z",
-  "updated_at": "2026-03-04T18:07:54.357835013Z",
+  "updated_at": "2026-03-04T18:09:03.522546663Z",
   "tasks": [
     {
       "id": "T1",
@@ -22,7 +22,7 @@
       "depends_on": [
         "T1"
       ],
-      "completed_at": "2026-03-04T17:59:58.358698125Z"
+      "completed_at": "2026-03-04T17:58:20.455969824Z"
     },
     {
       "id": "T3",
@@ -33,7 +33,7 @@
       "depends_on": [
         "T2"
       ],
-      "completed_at": "2026-03-04T18:02:45.392188383Z"
+      "completed_at": "2026-03-04T18:01:55.661962287Z"
     },
     {
       "id": "T4",
@@ -44,18 +44,19 @@
       "depends_on": [
         "T3"
       ],
-      "completed_at": "2026-03-04T18:07:54.357834699Z"
+      "completed_at": "2026-03-04T18:06:27.243947369Z"
     },
     {
       "id": "T5",
       "title": "Add block collapse and drag reorder",
       "description": "Allow blocks to collapse to title-only view for overview mode and support drag-and-drop reordering. Persist updated ordering and collapse state in document state.",
       "priority": 5,
-      "status": "pending",
+      "status": "complete",
       "depends_on": [
         "T3",
         "T4"
-      ]
+      ],
+      "completed_at": "2026-03-04T18:09:03.522546341Z"
     },
     {
       "id": "T6",
