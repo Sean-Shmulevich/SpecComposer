@@ -3,7 +3,18 @@ import { useEffect, useRef, useState, type DragEvent } from "react";
 import { Card } from "../../../shared/ui/Card";
 import { Button } from "../../../shared/ui/Button";
 import { Input } from "../../../shared/ui/Input";
-import { PREDEFINED_AI_ACTIONS, useEditorStore, type ActionModel, type DocumentModel, type SuggestionOutputModel } from "../model";
+import {
+  PREDEFINED_AI_ACTIONS,
+  STAKEHOLDER_REVIEW_PERSONAS,
+  getAllowedScopesForAction,
+  isScopeAllowedForAction,
+  isStakeholderReviewAction,
+  useEditorStore,
+  type ActionModel,
+  type DocumentModel,
+  type StakeholderReviewPersona,
+  type SuggestionOutputModel,
+} from "../model";
 import { MarkdownEditor } from "../components/MarkdownEditor";
 import { MarkdownPreview } from "../ui/MarkdownPreview";
 import { requestProviderCompletion } from "../../ai/lib/providerClient";
@@ -36,6 +47,7 @@ export function EditorHomePage(): JSX.Element {
   const [dropTargetBlockId, setDropTargetBlockId] = useState<string | null>(null);
   const [openActionMenuBlockId, setOpenActionMenuBlockId] = useState<string | null>(null);
   const [selectedActionScope, setSelectedActionScope] = useState<ActionScope>("block");
+  const [selectedStakeholderPersona, setSelectedStakeholderPersona] = useState<StakeholderReviewPersona>("Developer");
   const [copiedSuggestionId, setCopiedSuggestionId] = useState<string | null>(null);
   const completionTimerMapRef = useRef<Record<string, number>>({});
 
@@ -79,11 +91,17 @@ export function EditorHomePage(): JSX.Element {
     setDropTargetBlockId(null);
   };
 
-  const handleActionSelect = (targetBlockId: string, action: ActionModel, scope: ActionScope): void => {
+  const handleActionSelect = (
+    targetBlockId: string,
+    action: ActionModel,
+    scope: ActionScope,
+    stakeholderPersona?: StakeholderReviewPersona,
+  ): void => {
     createSuggestionRun({
       blockId: targetBlockId,
       actionId: action.id,
       scope,
+      stakeholderPersona,
     });
     setOpenActionMenuBlockId(null);
   };
@@ -163,6 +181,7 @@ export function EditorHomePage(): JSX.Element {
             <span className="font-semibold">{getActionNameById(pendingActionTarget.actionId)}</span> is targeted to Block{" "}
             {getBlockOrderById(document.blocks, pendingActionTarget.blockId) + 1}
             {pendingActionTarget.scope === "document" ? " with document scope." : " with block scope."}
+            {pendingActionTarget.stakeholderPersona ? ` Persona: ${pendingActionTarget.stakeholderPersona}.` : ""}
           </p>
           <div className="mt-2">
             <Button variant="ghost" onClick={clearPendingActionTarget}>
@@ -220,6 +239,8 @@ export function EditorHomePage(): JSX.Element {
                   actions={availableActions}
                   selectedScope={selectedActionScope}
                   onScopeChange={setSelectedActionScope}
+                  selectedStakeholderPersona={selectedStakeholderPersona}
+                  onStakeholderPersonaChange={setSelectedStakeholderPersona}
                   onOpenMenu={setOpenActionMenuBlockId}
                   onCloseMenu={() => setOpenActionMenuBlockId(null)}
                   onActionSelect={handleActionSelect}
@@ -376,9 +397,16 @@ type BetweenBlockAiTriggerProps = {
   actions: ActionModel[];
   selectedScope: ActionScope;
   onScopeChange: (scope: ActionScope) => void;
+  selectedStakeholderPersona: StakeholderReviewPersona;
+  onStakeholderPersonaChange: (persona: StakeholderReviewPersona) => void;
   onOpenMenu: (sourceBlockId: string) => void;
   onCloseMenu: () => void;
-  onActionSelect: (sourceBlockId: string, action: ActionModel, scope: ActionScope) => void;
+  onActionSelect: (
+    sourceBlockId: string,
+    action: ActionModel,
+    scope: ActionScope,
+    stakeholderPersona?: StakeholderReviewPersona,
+  ) => void;
 };
 
 function BetweenBlockAiTrigger({
@@ -388,6 +416,8 @@ function BetweenBlockAiTrigger({
   actions,
   selectedScope,
   onScopeChange,
+  selectedStakeholderPersona,
+  onStakeholderPersonaChange,
   onOpenMenu,
   onCloseMenu,
   onActionSelect,
@@ -472,27 +502,58 @@ function BetweenBlockAiTrigger({
               </button>
             </div>
           </div>
+          <div className="mb-2 flex items-center justify-between rounded-lg border border-zinc-200 bg-zinc-50 px-3 py-2">
+            <label className="text-xs font-medium uppercase tracking-wide text-zinc-600" htmlFor={`stakeholder-persona-${sourceBlockId}`}>
+              Stakeholder Persona
+            </label>
+            <select
+              id={`stakeholder-persona-${sourceBlockId}`}
+              aria-label="Select stakeholder persona"
+              className="rounded-md border border-zinc-300 bg-white px-2 py-1 text-xs font-medium text-zinc-800"
+              value={selectedStakeholderPersona}
+              onChange={(event) => onStakeholderPersonaChange(event.target.value as StakeholderReviewPersona)}
+            >
+              {STAKEHOLDER_REVIEW_PERSONAS.map((persona) => (
+                <option key={persona} value={persona}>
+                  {persona}
+                </option>
+              ))}
+            </select>
+          </div>
           <ul className="space-y-1">
             {actions.map((action) => (
               <li key={action.id}>
-                <button
-                  className="flex w-full items-start justify-between gap-3 rounded-lg border border-transparent px-3 py-2 text-left hover:border-zinc-200 hover:bg-zinc-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40"
-                  role="menuitem"
-                  onClick={() => onActionSelect(sourceBlockId, action, selectedScope)}
-                >
-                  <span>
-                    <span className="text-sm font-medium text-zinc-900">{action.name}</span>
-                    <span className="mt-1 block text-xs text-zinc-600">{action.description}</span>
-                  </span>
-                  {action.scope === "document" ? (
-                    <span className="inline-flex items-center gap-1 rounded-full bg-sky-100 px-2 py-1 text-[11px] font-semibold text-sky-900">
-                      <GlobeIcon />
-                      Document
-                    </span>
-                  ) : (
-                    <span className="rounded-full bg-zinc-100 px-2 py-1 text-[11px] font-semibold text-zinc-700">Block</span>
-                  )}
-                </button>
+                {(() => {
+                  const scopeAllowed = isScopeAllowedForAction(action, selectedScope);
+                  const allowedScopes = getAllowedScopesForAction(action);
+                  const scopeHint = allowedScopes.length === 1 ? `Only ${allowedScopes[0]} scope` : "Block or document scope";
+                  const stakeholderPersona = isStakeholderReviewAction(action) ? selectedStakeholderPersona : undefined;
+
+                  return (
+                    <button
+                      className="flex w-full items-start justify-between gap-3 rounded-lg border border-transparent px-3 py-2 text-left hover:border-zinc-200 hover:bg-zinc-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40 disabled:cursor-not-allowed disabled:opacity-60 disabled:hover:border-transparent disabled:hover:bg-transparent"
+                      role="menuitem"
+                      onClick={() => onActionSelect(sourceBlockId, action, selectedScope, stakeholderPersona)}
+                      disabled={!scopeAllowed}
+                      aria-disabled={!scopeAllowed}
+                      title={!scopeAllowed ? scopeHint : undefined}
+                    >
+                      <span>
+                        <span className="text-sm font-medium text-zinc-900">{action.name}</span>
+                        <span className="mt-1 block text-xs text-zinc-600">{action.description}</span>
+                        {!scopeAllowed ? <span className="mt-1 block text-[11px] text-amber-700">{scopeHint}</span> : null}
+                      </span>
+                      {allowedScopes.includes("document") ? (
+                        <span className="inline-flex items-center gap-1 rounded-full bg-sky-100 px-2 py-1 text-[11px] font-semibold text-sky-900">
+                          <GlobeIcon />
+                          {allowedScopes.length === 1 ? "Document" : "Doc Opt-In"}
+                        </span>
+                      ) : (
+                        <span className="rounded-full bg-zinc-100 px-2 py-1 text-[11px] font-semibold text-zinc-700">Block</span>
+                      )}
+                    </button>
+                  );
+                })()}
               </li>
             ))}
           </ul>
@@ -633,12 +694,14 @@ function buildMockSuggestionOutput(suggestion: SuggestionOutputModel): string {
   const actionName = getActionNameById(suggestion.actionId);
   const sourceTitle = suggestion.sourceBlockSnapshot.title || `Block ${suggestion.sourceBlockSnapshot.order + 1}`;
   const sourceMarkdown = suggestion.sourceBlockSnapshot.markdown.trim() || "_No source content provided._";
+  const personaLine = suggestion.stakeholderPersona ? `Stakeholder Persona: **${suggestion.stakeholderPersona}**` : undefined;
 
   return [
     `### ${actionName} Suggestions`,
     "",
     `Source block: **${sourceTitle}**`,
     `Scope: **${suggestion.scope === "document" ? "Document" : "Block"}**`,
+    personaLine,
     "",
     "1. Clarify measurable outcomes and acceptance criteria.",
     "2. Add at least one edge case to prevent ambiguous implementation.",

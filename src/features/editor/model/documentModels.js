@@ -1,5 +1,12 @@
 export const ACTION_SCOPES = ["block", "document"];
 export const ACTION_TYPES = ["predefined", "custom"];
+export const STAKEHOLDER_REVIEW_PERSONAS = [
+    "Developer",
+    "Product Manager",
+    "Security Engineer",
+    "UX Designer",
+    "Legal/Compliance",
+];
 export const SUGGESTION_STATUSES = ["loading", "ready", "error", "dismissed"];
 export function createDocument(input) {
     const now = toIsoNow();
@@ -126,6 +133,10 @@ export function createAction(input) {
     assertActionType(input.type);
     assertScope(input.scope);
     assertNonEmpty(input.name, "Action name");
+    const allowedScopes = input.allowedScopes ? normalizeAllowedScopes(input.allowedScopes) : undefined;
+    if (allowedScopes && !allowedScopes.includes(input.scope)) {
+        throw new Error("Action scope must be included in allowed scopes.");
+    }
     const promptTemplate = input.promptTemplate?.trim();
     if (input.type === "custom" && !promptTemplate) {
         throw new Error("Custom actions require a non-empty prompt template.");
@@ -135,6 +146,7 @@ export function createAction(input) {
         name: input.name.trim(),
         type: input.type,
         scope: input.scope,
+        allowedScopes,
         description: input.description?.trim() || undefined,
         promptTemplate,
     };
@@ -142,6 +154,7 @@ export function createAction(input) {
 export function createSuggestion(input) {
     assertScope(input.scope);
     assertNonEmpty(input.actionId, "Action id");
+    assertStakeholderPersona(input.stakeholderPersona);
     const now = toIsoNow();
     return {
         id: input.id ?? createId("suggestion"),
@@ -149,6 +162,7 @@ export function createSuggestion(input) {
         sourceBlockSnapshot: snapshotBlock(input.sourceBlock),
         actionId: input.actionId,
         scope: input.scope,
+        stakeholderPersona: input.stakeholderPersona,
         status: "loading",
         isCollapsed: false,
         outputMarkdown: "",
@@ -211,6 +225,24 @@ function assertScope(scope) {
 function assertActionType(type) {
     if (!ACTION_TYPES.includes(type)) {
         throw new Error(`Invalid action type: ${type}`);
+    }
+}
+function normalizeAllowedScopes(scopes) {
+    if (scopes.length === 0) {
+        throw new Error("Allowed scopes must include at least one scope.");
+    }
+    const normalizedScopes = [...new Set(scopes)];
+    for (const scope of normalizedScopes) {
+        assertScope(scope);
+    }
+    return normalizedScopes;
+}
+function assertStakeholderPersona(persona) {
+    if (!persona) {
+        return;
+    }
+    if (!STAKEHOLDER_REVIEW_PERSONAS.includes(persona)) {
+        throw new Error(`Invalid stakeholder persona: ${persona}`);
     }
 }
 function assertOrder(order) {

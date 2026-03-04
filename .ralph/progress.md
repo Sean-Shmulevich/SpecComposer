@@ -82,3 +82,9 @@ All tests are passing.
 **Task T9 complete** — Wire AI execution and scope-aware prompting
 
 (iteration 2)
+
+## 2026-03-04 18:48:20 UTC
+
+**Task T10 complete** — Ship predefined V1 AI action catalog
+
+(iteration 3)

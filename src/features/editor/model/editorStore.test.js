@@ -85,6 +85,32 @@ describe("editorStore", () => {
         useEditorStore.getState().clearPendingActionTarget();
         expect(useEditorStore.getState().pendingActionTarget).toBeUndefined();
     });
+    it("rejects suggestion runs when selected scope is not allowed for the action", () => {
+        useEditorStore.getState().createSuggestionRun({
+            blockId: "intro",
+            actionId: "ambiguity-destroyer",
+            scope: "document",
+        });
+        expect(useEditorStore.getState().lastError).toMatch(/does not allow "document" scope/);
+        expect(useEditorStore.getState().document.suggestions).toHaveLength(0);
+    });
+    it("requires persona for stakeholder review and stores it when provided", () => {
+        useEditorStore.getState().createSuggestionRun({
+            blockId: "intro",
+            actionId: "stakeholder-review",
+            scope: "document",
+        });
+        expect(useEditorStore.getState().lastError).toMatch(/requires selecting a persona/);
+        const suggestionId = useEditorStore.getState().createSuggestionRun({
+            blockId: "intro",
+            actionId: "stakeholder-review",
+            scope: "document",
+            stakeholderPersona: "Security Engineer",
+        });
+        expect(suggestionId).toBeTruthy();
+        const suggestion = useEditorStore.getState().document.suggestions.find((candidate) => candidate.id === suggestionId);
+        expect(suggestion?.stakeholderPersona).toBe("Security Engineer");
+    });
     it("creates and updates suggestion outputs without mutating source blocks", () => {
         const suggestionId = useEditorStore.getState().createSuggestionRun({
             blockId: "intro",

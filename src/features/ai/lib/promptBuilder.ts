@@ -1,4 +1,5 @@
 import type { ActionModel, BlockModel, SuggestionOutputModel } from "../../editor/model";
+import { assertActionScopeAllowed, isStakeholderReviewAction } from "../../editor/model";
 
 export type BuildActionPromptInput = {
   action: ActionModel;
@@ -12,6 +13,11 @@ export type BuiltActionPrompt = {
 };
 
 export function buildActionPrompt(input: BuildActionPromptInput): BuiltActionPrompt {
+  assertActionScopeAllowed(input.action, input.suggestion.scope);
+  if (isStakeholderReviewAction(input.action) && !input.suggestion.stakeholderPersona) {
+    throw new Error("Stakeholder Review requires selecting a persona.");
+  }
+
   const sourceTitle = input.suggestion.sourceBlockSnapshot.title || `Block ${input.suggestion.sourceBlockSnapshot.order + 1}`;
   const sourceContent = input.suggestion.sourceBlockSnapshot.markdown.trim() || "(no block content)";
   const documentContent = formatDocumentContext(input.blocks);
@@ -20,7 +26,7 @@ export function buildActionPrompt(input: BuildActionPromptInput): BuiltActionPro
   const userPrompt =
     input.action.type === "custom" && input.action.promptTemplate
       ? buildCustomPrompt(input.action, sourceTitle, sourceContent, documentContent, input.suggestion.scope)
-      : buildPredefinedPrompt(input.action, sourceTitle, sourceContent, documentContent, description, input.suggestion.scope);
+      : buildPredefinedPrompt(input.action, sourceTitle, sourceContent, documentContent, description, input.suggestion);
 
   return {
     systemPrompt: "You are an expert product requirements editor. Provide practical, specific markdown suggestions.",
@@ -60,13 +66,20 @@ function buildPredefinedPrompt(
   sourceContent: string,
   documentContent: string,
   description: string,
-  scope: SuggestionOutputModel["scope"],
+  suggestion: SuggestionOutputModel,
 ): string {
+  const { scope } = suggestion;
+  const stakeholderPersonaLine =
+    isStakeholderReviewAction(action) && suggestion.stakeholderPersona
+      ? [`Stakeholder persona: ${suggestion.stakeholderPersona}`, "Critique the requirements from this persona's perspective."]
+      : [];
+
   if (scope === "document") {
     return [
       `Action: ${action.name}`,
       `Action guidance: ${description}`,
       "Scope: document",
+      ...stakeholderPersonaLine,
       "",
       `Source block title: ${sourceTitle}`,
       "Source block markdown:",
@@ -84,6 +97,7 @@ function buildPredefinedPrompt(
     `Action: ${action.name}`,
     `Action guidance: ${description}`,
     "Scope: block",
+    ...stakeholderPersonaLine,
     "",
     `Source block title: ${sourceTitle}`,
     "Source block markdown:",

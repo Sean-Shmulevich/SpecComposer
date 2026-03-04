@@ -235,6 +235,26 @@ describe("documentModels", () => {
     expect(action.description).toBe("Find gaps");
   });
 
+  it("validates allowed scopes when creating actions", () => {
+    const action = createAction({
+      name: "Consistency Check",
+      type: "predefined",
+      scope: "block",
+      allowedScopes: ["block", "document"],
+    });
+
+    expect(action.allowedScopes).toEqual(["block", "document"]);
+
+    expect(() =>
+      createAction({
+        name: "Invalid",
+        type: "predefined",
+        scope: "document",
+        allowedScopes: ["block"],
+      }),
+    ).toThrow(/must be included in allowed scopes/);
+  });
+
   it("requires prompt templates for custom actions", () => {
     expect(() =>
       createAction({
@@ -255,5 +275,18 @@ describe("documentModels", () => {
         scope: "invalid" as "block",
       }),
     ).toThrow(/Invalid action scope/);
+  });
+
+  it("rejects invalid stakeholder persona values", () => {
+    const block = createBlock({ order: 0 });
+
+    expect(() =>
+      createSuggestion({
+        sourceBlock: block,
+        actionId: "stakeholder-review",
+        scope: "document",
+        stakeholderPersona: "Sales" as "Developer",
+      }),
+    ).toThrow(/Invalid stakeholder persona/);
   });
 });

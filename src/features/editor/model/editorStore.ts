@@ -20,14 +20,17 @@ import {
   updateBlockTitle,
   type BlockModel,
   type DocumentModel,
+  type StakeholderReviewPersona,
   type SuggestionOutputModel,
 } from "./documentModels";
 import type { ActionScope } from "./documentModels";
+import { PREDEFINED_AI_ACTIONS, assertActionScopeAllowed, isStakeholderReviewAction } from "./actionCatalog";
 
 export type ActionTriggerTarget = {
   blockId: string;
   actionId: string;
   scope: ActionScope;
+  stakeholderPersona?: StakeholderReviewPersona;
 };
 
 type EditorState = {
@@ -183,11 +186,17 @@ export const useEditorStore = create<EditorState>((set) => ({
     set((state) => {
       try {
         assertBlockExists(state.document, target.blockId);
+        const action = getActionById(target.actionId, state.document);
+        assertActionScopeAllowed(action, target.scope);
+        if (isStakeholderReviewAction(action) && !target.stakeholderPersona) {
+          throw new Error("Stakeholder Review requires selecting a persona.");
+        }
         const sourceBlock = getBlockById(state.document, target.blockId);
         const suggestion = createSuggestion({
           sourceBlock,
           actionId: target.actionId,
           scope: target.scope,
+          stakeholderPersona: target.stakeholderPersona,
         });
         createdSuggestionId = suggestion.id;
 
@@ -255,6 +264,11 @@ export const useEditorStore = create<EditorState>((set) => ({
     set((state) => {
       try {
         assertBlockExists(state.document, target.blockId);
+        const action = getActionById(target.actionId, state.document);
+        assertActionScopeAllowed(action, target.scope);
+        if (isStakeholderReviewAction(action) && !target.stakeholderPersona) {
+          throw new Error("Stakeholder Review requires selecting a persona.");
+        }
 
         return {
           pendingActionTarget: target,
@@ -339,6 +353,15 @@ function assertBlockExists(document: DocumentModel, blockId: string): void {
   if (!hasTargetBlock) {
     throw new Error(`Block not found: ${blockId}`);
   }
+}
+
+function getActionById(actionId: string, document: DocumentModel) {
+  const action = [...PREDEFINED_AI_ACTIONS, ...document.customActions].find((candidate) => candidate.id === actionId);
+  if (!action) {
+    throw new Error(`Action not found: ${actionId}`);
+  }
+
+  return action;
 }
 
 function withUpdatedBlocks(document: DocumentModel, blocks: BlockModel[]): DocumentModel {

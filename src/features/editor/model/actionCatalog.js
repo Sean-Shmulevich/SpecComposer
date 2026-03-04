@@ -6,6 +6,7 @@ export const PREDEFINED_AI_ACTIONS = [
         description: "Find missing edge cases and unstated assumptions.",
         type: "predefined",
         scope: "block",
+        allowedScopes: ["block", "document"],
     }),
     createAction({
         id: "ambiguity-destroyer",
@@ -13,13 +14,15 @@ export const PREDEFINED_AI_ACTIONS = [
         description: "Replace vague language with measurable criteria.",
         type: "predefined",
         scope: "block",
+        allowedScopes: ["block"],
     }),
     createAction({
         id: "consistency-check",
         name: "Consistency Check",
         description: "Detect contradictions in this block or across the document.",
         type: "predefined",
-        scope: "document",
+        scope: "block",
+        allowedScopes: ["block", "document"],
     }),
     createAction({
         id: "scenario-expander",
@@ -27,6 +30,7 @@ export const PREDEFINED_AI_ACTIONS = [
         description: "Generate user stories and acceptance scenarios.",
         type: "predefined",
         scope: "block",
+        allowedScopes: ["block"],
     }),
     createAction({
         id: "stakeholder-review",
@@ -34,6 +38,7 @@ export const PREDEFINED_AI_ACTIONS = [
         description: "Review from a stakeholder persona perspective.",
         type: "predefined",
         scope: "document",
+        allowedScopes: ["document"],
     }),
     createAction({
         id: "spell-style-correction",
@@ -41,5 +46,21 @@ export const PREDEFINED_AI_ACTIONS = [
         description: "Correct grammar, spelling, and tone without structural rewrites.",
         type: "predefined",
         scope: "block",
+        allowedScopes: ["block"],
     }),
 ];
+export function getAllowedScopesForAction(action) {
+    return action.allowedScopes && action.allowedScopes.length > 0 ? action.allowedScopes : [action.scope];
+}
+export function isScopeAllowedForAction(action, scope) {
+    return getAllowedScopesForAction(action).includes(scope);
+}
+export function assertActionScopeAllowed(action, scope) {
+    if (!isScopeAllowedForAction(action, scope)) {
+        const allowedList = getAllowedScopesForAction(action).join(", ");
+        throw new Error(`Action "${action.name}" does not allow "${scope}" scope. Allowed scopes: ${allowedList}.`);
+    }
+}
+export function isStakeholderReviewAction(action) {
+    return action.id === "stakeholder-review";
+}

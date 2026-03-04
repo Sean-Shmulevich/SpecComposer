@@ -97,7 +97,8 @@ describe("EditorHomePage AI between-block trigger", () => {
         fireEvent.click(screen.getByRole("button", { name: "Open AI actions between block 1 and block 2" }));
         expect(screen.getByRole("menu")).toBeInTheDocument();
         expect(screen.getByText("Stakeholder Review")).toBeInTheDocument();
-        expect(screen.getAllByText("Document", { selector: "span" })).toHaveLength(2);
+        expect(screen.getByRole("combobox", { name: "Select stakeholder persona" })).toBeInTheDocument();
+        expect(screen.getAllByText(/Document|Doc Opt-In/, { selector: "span" })).toHaveLength(3);
     });
     it("wires selected action to the block represented by the clicked trigger", () => {
         render(_jsx(EditorHomePage, {}));
@@ -118,6 +119,28 @@ describe("EditorHomePage AI between-block trigger", () => {
             blockId: "block_1",
             actionId: "gap-hunter",
             scope: "document",
+        });
+    });
+    it("disables actions that do not allow the selected scope", () => {
+        render(_jsx(EditorHomePage, {}));
+        fireEvent.click(screen.getByRole("button", { name: "Open AI actions between block 1 and block 2" }));
+        fireEvent.click(screen.getByRole("button", { name: "Select document scope" }));
+        const ambiguityItem = screen.getByRole("menuitem", { name: /Ambiguity Destroyer/i });
+        expect(ambiguityItem).toBeDisabled();
+    });
+    it("passes selected stakeholder persona to stakeholder review action", () => {
+        render(_jsx(EditorHomePage, {}));
+        fireEvent.click(screen.getByRole("button", { name: "Open AI actions between block 1 and block 2" }));
+        fireEvent.click(screen.getByRole("button", { name: "Select document scope" }));
+        fireEvent.change(screen.getByRole("combobox", { name: "Select stakeholder persona" }), {
+            target: { value: "Security Engineer" },
+        });
+        fireEvent.click(screen.getByRole("menuitem", { name: /Stakeholder Review/i }));
+        expect(useEditorStore.getState().pendingActionTarget).toEqual({
+            blockId: "block_1",
+            actionId: "stakeholder-review",
+            scope: "document",
+            stakeholderPersona: "Security Engineer",
         });
     });
     it("renders suggestion lifecycle with loading, copy-all, collapse, and dismiss controls", async () => {

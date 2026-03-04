@@ -97,4 +97,55 @@ describe("buildActionPrompt", () => {
     expect(prompt.userPrompt).not.toContain("{{block_content}}");
     expect(prompt.userPrompt).not.toContain("{{document_content}}");
   });
+
+  it("includes persona instructions for stakeholder review", () => {
+    const suggestion = createSuggestion({
+      sourceBlock,
+      actionId: "stakeholder-review",
+      scope: "document",
+      stakeholderPersona: "Security Engineer",
+    });
+
+    const action = createAction({
+      id: "stakeholder-review",
+      name: "Stakeholder Review",
+      type: "predefined",
+      scope: "document",
+      allowedScopes: ["document"],
+      description: "Review from a stakeholder perspective.",
+    });
+
+    const prompt = buildActionPrompt({
+      action,
+      suggestion,
+      blocks: [sourceBlock, otherBlock],
+    });
+
+    expect(prompt.userPrompt).toContain("Stakeholder persona: Security Engineer");
+    expect(prompt.userPrompt).toContain("Critique the requirements from this persona's perspective.");
+  });
+
+  it("rejects prompts when selected scope is not allowed for the action", () => {
+    const suggestion = createSuggestion({
+      sourceBlock,
+      actionId: "ambiguity-destroyer",
+      scope: "document",
+    });
+
+    const action = createAction({
+      id: "ambiguity-destroyer",
+      name: "Ambiguity Destroyer",
+      type: "predefined",
+      scope: "block",
+      allowedScopes: ["block"],
+    });
+
+    expect(() =>
+      buildActionPrompt({
+        action,
+        suggestion,
+        blocks: [sourceBlock, otherBlock],
+      }),
+    ).toThrow(/does not allow "document" scope/);
+  });
 });

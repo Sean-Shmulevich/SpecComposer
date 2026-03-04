@@ -1,5 +1,6 @@
 import { create } from "zustand";
 import { appendBlock, completeSuggestion, createBlock, createDocument, createSuggestion, dismissSuggestion, duplicateBlockById, failSuggestion, insertBlockAt, moveBlockDownById, moveBlockToIndexById, moveBlockUpById, removeBlockById, setBlockCollapsed, setSuggestionCollapsed, updateBlockMarkdown, updateBlockTitle, } from "./documentModels";
+import { PREDEFINED_AI_ACTIONS, assertActionScopeAllowed, isStakeholderReviewAction } from "./actionCatalog";
 export function createInitialEditorDocument() {
     return createDocument({
         title: "Untitled Spec",
@@ -135,11 +136,17 @@ export const useEditorStore = create((set) => ({
         set((state) => {
             try {
                 assertBlockExists(state.document, target.blockId);
+                const action = getActionById(target.actionId, state.document);
+                assertActionScopeAllowed(action, target.scope);
+                if (isStakeholderReviewAction(action) && !target.stakeholderPersona) {
+                    throw new Error("Stakeholder Review requires selecting a persona.");
+                }
                 const sourceBlock = getBlockById(state.document, target.blockId);
                 const suggestion = createSuggestion({
                     sourceBlock,
                     actionId: target.actionId,
                     scope: target.scope,
+                    stakeholderPersona: target.stakeholderPersona,
                 });
                 createdSuggestionId = suggestion.id;
                 return {
@@ -210,6 +217,11 @@ export const useEditorStore = create((set) => ({
         set((state) => {
             try {
                 assertBlockExists(state.document, target.blockId);
+                const action = getActionById(target.actionId, state.document);
+                assertActionScopeAllowed(action, target.scope);
+                if (isStakeholderReviewAction(action) && !target.stakeholderPersona) {
+                    throw new Error("Stakeholder Review requires selecting a persona.");
+                }
                 return {
                     pendingActionTarget: target,
                     lastError: undefined,
@@ -272,6 +284,13 @@ function assertBlockExists(document, blockId) {
     if (!hasTargetBlock) {
         throw new Error(`Block not found: ${blockId}`);
     }
+}
+function getActionById(actionId, document) {
+    const action = [...PREDEFINED_AI_ACTIONS, ...document.customActions].find((candidate) => candidate.id === actionId);
+    if (!action) {
+        throw new Error(`Action not found: ${actionId}`);
+    }
+    return action;
 }
 function withUpdatedBlocks(document, blocks) {
     return {

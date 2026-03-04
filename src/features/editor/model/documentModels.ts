@@ -6,6 +6,16 @@ export const ACTION_TYPES = ["predefined", "custom"] as const;
 
 export type ActionType = (typeof ACTION_TYPES)[number];
 
+export const STAKEHOLDER_REVIEW_PERSONAS = [
+  "Developer",
+  "Product Manager",
+  "Security Engineer",
+  "UX Designer",
+  "Legal/Compliance",
+] as const;
+
+export type StakeholderReviewPersona = (typeof STAKEHOLDER_REVIEW_PERSONAS)[number];
+
 export const SUGGESTION_STATUSES = ["loading", "ready", "error", "dismissed"] as const;
 
 export type SuggestionStatus = (typeof SUGGESTION_STATUSES)[number];
@@ -30,6 +40,7 @@ export interface ActionModel {
   name: string;
   type: ActionType;
   scope: ActionScope;
+  allowedScopes?: ActionScope[];
   description?: string;
   promptTemplate?: string;
 }
@@ -40,6 +51,7 @@ export interface SuggestionOutputModel {
   sourceBlockSnapshot: BlockSnapshot;
   actionId: string;
   scope: ActionScope;
+  stakeholderPersona?: StakeholderReviewPersona;
   status: SuggestionStatus;
   isCollapsed: boolean;
   outputMarkdown: string;
@@ -72,6 +84,7 @@ export type CreateSuggestionInput = {
   sourceBlock: BlockModel;
   actionId: string;
   scope: ActionScope;
+  stakeholderPersona?: StakeholderReviewPersona;
 };
 
 export type CreateBlockDraftInput = {
@@ -85,6 +98,7 @@ export type CreateActionInput = {
   name: string;
   type: ActionType;
   scope: ActionScope;
+  allowedScopes?: ActionScope[];
   description?: string;
   promptTemplate?: string;
 };
@@ -257,6 +271,10 @@ export function createAction(input: CreateActionInput): ActionModel {
   assertActionType(input.type);
   assertScope(input.scope);
   assertNonEmpty(input.name, "Action name");
+  const allowedScopes = input.allowedScopes ? normalizeAllowedScopes(input.allowedScopes) : undefined;
+  if (allowedScopes && !allowedScopes.includes(input.scope)) {
+    throw new Error("Action scope must be included in allowed scopes.");
+  }
 
   const promptTemplate = input.promptTemplate?.trim();
   if (input.type === "custom" && !promptTemplate) {
@@ -268,6 +286,7 @@ export function createAction(input: CreateActionInput): ActionModel {
     name: input.name.trim(),
     type: input.type,
     scope: input.scope,
+    allowedScopes,
     description: input.description?.trim() || undefined,
     promptTemplate,
   };
@@ -276,6 +295,7 @@ export function createAction(input: CreateActionInput): ActionModel {
 export function createSuggestion(input: CreateSuggestionInput): SuggestionOutputModel {
   assertScope(input.scope);
   assertNonEmpty(input.actionId, "Action id");
+  assertStakeholderPersona(input.stakeholderPersona);
 
   const now = toIsoNow();
 
@@ -285,6 +305,7 @@ export function createSuggestion(input: CreateSuggestionInput): SuggestionOutput
     sourceBlockSnapshot: snapshotBlock(input.sourceBlock),
     actionId: input.actionId,
     scope: input.scope,
+    stakeholderPersona: input.stakeholderPersona,
     status: "loading",
     isCollapsed: false,
     outputMarkdown: "",
@@ -359,6 +380,29 @@ function assertScope(scope: string): asserts scope is ActionScope {
 function assertActionType(type: string): asserts type is ActionType {
   if (!ACTION_TYPES.includes(type as ActionType)) {
     throw new Error(`Invalid action type: ${type}`);
+  }
+}
+
+function normalizeAllowedScopes(scopes: ActionScope[]): ActionScope[] {
+  if (scopes.length === 0) {
+    throw new Error("Allowed scopes must include at least one scope.");
+  }
+
+  const normalizedScopes = [...new Set(scopes)];
+  for (const scope of normalizedScopes) {
+    assertScope(scope);
+  }
+
+  return normalizedScopes;
+}
+
+function assertStakeholderPersona(persona?: string): asserts persona is StakeholderReviewPersona | undefined {
+  if (!persona) {
+    return;
+  }
+
+  if (!STAKEHOLDER_REVIEW_PERSONAS.includes(persona as StakeholderReviewPersona)) {
+    throw new Error(`Invalid stakeholder persona: ${persona}`);
   }
 }
 
